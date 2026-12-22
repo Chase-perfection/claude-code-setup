@@ -2,6 +2,8 @@
 
 Une petite configuration de départ, sûre, pour [Claude Code](https://code.claude.com/docs). Elle réduit le risque de fuite de vos secrets, contrôle les commandes git qui font perdre du travail et donne à Claude quelques règles de travail claires. Vos propres réglages sont conservés.
 
+Ce dépôt est un projet personnel. Ce n'est pas l'extension d'Anthropic du même nom, qui propose des automatisations pour un projet.
+
 ![Six outils accrochés à un panneau d'atelier. Seule la hache est derrière une grille fermée par un cadenas.](docs/atelier.jpg)
 
 ## Installer avec une IA
@@ -50,6 +52,21 @@ L'installeur montre ce qu'il va changer et demande votre accord avant de toucher
 
 Pour voir les changements sans rien installer, ajoutez `-DryRun` sous Windows, ou `--dry-run` sous macOS et Linux.
 
+## Auditer votre configuration sans rien installer
+
+Vous avez déjà une configuration ? Collez ce bloc dans Claude Code, depuis l'un de vos projets :
+
+```text
+Audite ma configuration Claude Code sans rien modifier, et réponds-moi en français.
+
+1. Vérifie que git et Node.js 20 ou plus récent sont installés. Sinon, dis-moi quoi faire et arrête-toi.
+2. Clone https://github.com/Chase-perfection/claude-code-setup dans un nouveau dossier temporaire. N'installe rien et ne lance pas son installeur.
+3. Lis en entier claude/skills/audit-config/SKILL.md et claude/skills/audit-config/inventaire.mjs. Signale-moi ce qui te paraît risqué, puis attends mon accord.
+4. Après mon accord, suis SKILL.md depuis mon projet actuel.
+```
+
+L'audit cherche les protections qui n'en sont pas : une interdiction mal écrite, un hook cassé, une clé écrite en clair. Il essaie de lire des fichiers qui n'existent pas, donc jamais vos secrets, et masque les valeurs sensibles qu'il reconnaît. Il complète les outils d'Anthropic sans les remplacer : `/doctor` contrôle l'installation et `/doctor prompt-audit` vos consignes.
+
 ## Mettre à jour
 
 Depuis le dossier `claude-code-setup`, lancez cette commande, puis relancez l'installeur. Le lancer plusieurs fois est sans danger.
@@ -67,6 +84,7 @@ git pull --ff-only
 | Commandes git risquées | `permissions.deny` et `permissions.ask` | L'envoi forcé et `git reset --hard` sont bloqués ; `git push`, `git clean`, l'ajout global (`git add .`) et les actions publiques (`gh pr create`, `gh pr merge`, `gh repo create`, `gh repo delete`, `npm publish`) demandent votre accord |
 | Contrôle `git-guard` | `hooks/ia-setup/` | Un script qui repère les commandes git écrites autrement, comme `git -C app push -uf`. Il demande aussi votre accord quand du travail serait effacé : `git restore`, `git checkout fichier`, `git stash drop`, `git branch -D`, etc. |
 | Compétence `publish-check` | `skills/publish-check/` | Contrôle un dépôt, historique compris, avant de le rendre public |
+| Compétence `audit-config` | `skills/audit-config/` | Vérifie si les protections de votre configuration marchent vraiment, sans rien modifier. Tapez `/audit-config` pour la lancer |
 
 Rien d'autre n'est ajouté : aucune autorisation automatique, aucun choix de modèle, aucune extension, aucun serveur MCP et aucune option payante.
 
@@ -169,7 +187,7 @@ Lancez les contrôles et les tests avant de proposer un changement :
 
 ```sh
 node scripts/check.mjs
-node --test tests/hooks.test.mjs tests/check.test.mjs tests/setup.test.mjs
+node --test tests/hooks.test.mjs tests/check.test.mjs tests/setup.test.mjs tests/audit.test.mjs
 ```
 
 Le premier cherche les secrets, les adresses, les chemins personnels, les liens cassés et les réglages invalides. Pour qu'il cherche aussi vos mots privés (employeur, clients), écrivez-les dans un fichier `.private-terms`, un par ligne ; git ignore ce fichier. GitHub lance les deux commandes sous Windows, Linux et macOS.

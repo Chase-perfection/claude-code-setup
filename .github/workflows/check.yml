@@ -22,4 +22,4 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
       - run: node scripts/check.mjs
-      - run: node --test tests/hooks.test.mjs tests/check.test.mjs tests/setup.test.mjs
+      - run: node --test tests/hooks.test.mjs tests/check.test.mjs tests/setup.test.mjs tests/audit.test.mjs
