@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { runChecks, scanText } from '../scripts/check.mjs';
+import { readableText, runChecks, scanText } from '../scripts/check.mjs';
 
 test('this repository passes its own checks', () => assert.deepEqual(runChecks().problems, []));
 
@@ -23,4 +23,11 @@ test('accepts ordinary text', () => {
   for (const s of ['~/.claude/settings.json', '%USERPROFILE%\\.claude', 'claude-hud@claude-hud', '1+x@users.noreply.github.com', 'https://example.com/home/page']) {
     assert.deepEqual(scanText(s), [], s);
   }
+});
+
+test('reads the metadata of an image, not its compressed bytes', () => {
+  const image = Buffer.from('\0\xffacme\x01\0Author: ACME Corp\0', 'latin1');
+  assert.deepEqual(scanText(readableText(image), ['acme']), [{ line: 1, what: 'private term' }]);
+  assert.deepEqual(scanText(readableText(Buffer.from('\0\xffacme\x01', 'latin1')), ['acme']), []);
+  assert.equal(readableText(Buffer.from('déjà vu')), 'déjà vu');
 });

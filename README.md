@@ -2,6 +2,8 @@
 
 Une petite configuration de départ, sûre, pour [Claude Code](https://code.claude.com/docs). Elle protège vos secrets, bloque les commandes git qui font perdre du travail et donne à Claude quelques règles de travail claires. Vos propres réglages sont conservés.
 
+![Six outils accrochés à un panneau d'atelier. Seule la hache est derrière une grille fermée par un cadenas.](docs/atelier.jpg)
+
 ## Installer avec une IA
 
 Copiez tout le bloc ci-dessous et collez-le dans Claude Code :
@@ -150,4 +152,4 @@ Le premier cherche les secrets, les adresses, les chemins personnels, les liens 
 
 ## Licence
 
-[MIT](LICENSE). Tous les fichiers ont été écrits pour ce dépôt. Les outils cités dans `optional/` appartiennent à leurs auteurs et ne sont pas inclus.
+[MIT](LICENSE). Tous les fichiers ont été écrits pour ce dépôt. L'image a été générée avec Gemini. Les outils cités dans `optional/` appartiennent à leurs auteurs et ne sont pas inclus.

@@ -26,6 +26,12 @@ export function scanText(text, privateTerms = []) {
   });
 }
 
+// An image is compressed bytes, where a short private word appears by chance. Keep only
+// its runs of 8 or more readable characters, one per line: that is where metadata shows.
+export function readableText(buffer) {
+  return buffer.includes(0) ? (buffer.toString('latin1').match(/[\x20-\x7E]{8,}/g) ?? []).join('\n') : buffer.toString('utf8');
+}
+
 function frontmatter(text) {
   const block = text.match(/^---\n([\s\S]*?)\n---\n/)?.[1];
   return block && Object.fromEntries(block.split('\n').map((l) => l.match(/^([\w-]+):\s*(.*)$/)).filter(Boolean).map((m) => [m[1], m[2]]));
@@ -36,7 +42,7 @@ export function runChecks(root = ROOT) {
   const report = (file, message) => problems.push(`${file}: ${message}`);
   const files = execFileSync('git', ['-C', root, 'ls-files', '-co', '--exclude-standard'], { encoding: 'utf8' })
     .split('\n').filter((f) => f && fs.existsSync(path.join(root, f)));
-  const read = (f) => fs.readFileSync(path.join(root, f), 'utf8').replace(/\r\n/g, '\n');
+  const read = (f) => readableText(fs.readFileSync(path.join(root, f))).replace(/\r\n/g, '\n');
   const has = (f) => fs.existsSync(path.join(root, f));
 
   const termsFile = process.env.PRIVATE_TERMS_FILE || path.join(root, '.private-terms');
