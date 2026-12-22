@@ -72,7 +72,7 @@ function loadPayload(target) {
     files,
     memory: fs.readFileSync(path.join(core, 'CLAUDE.md'), 'utf8').replace(/\r\n/g, '\n').trim(),
     items: toItems(JSON.parse(fs.readFileSync(path.join(core, 'settings.json'), 'utf8'),
-      (k, v) => (typeof v === 'string' ? v.replaceAll('{{CLAUDE_DIR}}', folder) : v))),
+      (k, v) => (typeof v === 'string' ? v.replaceAll('{{CLAUDE_DIR}}', () => folder) : v))),
   };
 }
 
@@ -272,7 +272,7 @@ function planInstall(target, uninstall) {
   const payload = uninstall ? { files: new Map(), memory: null, items: [] } : loadPayload(target);
   const writes = [];
   const lines = [];
-  const warnings = previous.rebuilt ? ["le suivi de l'installation (state.json) est absent ou abîmé : il est reconstitué. Ce qui est identique à cette configuration est considéré comme installé par elle, et les éléments que vous aviez retirés peuvent revenir."] : [];
+  const warnings = previous.rebuilt ? ["le suivi de l'installation (state.json) est absent ou abîmé : il est reconstitué. Ce qui est identique à cette configuration est considéré comme installé par elle, les éléments que vous aviez retirés peuvent revenir, et ceux d'une version plus ancienne peuvent rester."] : [];
   const state = { version: 1, files: {}, settings: null, gap: previous.gap };
 
   const settingsRaw = readText(target, 'settings.json');
@@ -477,14 +477,13 @@ async function main(argv) {
   if (o['list-backups']) return console.log(listBackups(target).join('\n') || 'Aucune sauvegarde pour le moment.');
   if (o.uninstall && o.restore !== undefined) fail('choisissez --uninstall ou --restore, pas les deux.');
 
-  let plan;
+  const makePlan = () => (o.restore !== undefined ? planRestore(target, o.restore) : planInstall(target, Boolean(o.uninstall)));
   let loadedState = null;
-  if (o.restore !== undefined) plan = planRestore(target, o.restore);
-  else {
+  if (o.restore === undefined) {
     loadedState = loadState(target) ?? rebuildState(target);
     if (o.uninstall && !loadedState) return console.log(`Rien à désinstaller dans ${target}.`);
-    plan = planInstall(target, Boolean(o.uninstall));
   }
+  const plan = makePlan();
 
   console.log(`Dossier de configuration : ${target}\n`);
   for (const line of plan.lines) console.log(`  ${line}`);
@@ -497,6 +496,8 @@ async function main(argv) {
   }
   if (o['dry-run']) return console.log("\nSimulation : rien n'a été modifié.");
   if (!o.yes && !(await confirm('\nAppliquer ces changements ? [o/N] '))) return console.log("Annulé. Rien n'a été modifié.");
+  // Un fichier a pu changer pendant la question : ne pas écraser ce changement.
+  if (!o.yes && !isDeepStrictEqual(makePlan(), plan)) fail("vos fichiers ont changé pendant la question : rien n'a été modifié. Relancez la commande.");
 
   const action = o.restore !== undefined ? 'restore' : o.uninstall ? 'uninstall' : 'install';
   const backup = backUp(target, action, plan.writes);

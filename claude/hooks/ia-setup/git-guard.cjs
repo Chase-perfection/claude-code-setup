@@ -37,11 +37,16 @@ function stripText(src, powershell) {
 }
 
 // Rend la position de la parenthèse qui ferme celle ouverte en `start`, ou la fin du texte.
-function closingParen(src, start) {
+function closingParen(src, start, escape) {
   let depth = 0;
+  let quote = '';
   for (let i = start; i < src.length; i++) {
-    if (src[i] === '(') depth++;
-    else if (src[i] === ')' && --depth === 0) return i;
+    const c = src[i];
+    if (c === escape && quote !== "'") i++;
+    else if (quote) { if (c === quote) quote = ''; }
+    else if (c === '"' || c === "'") quote = c;
+    else if (c === '(') depth++;
+    else if (c === ')' && --depth === 0) return i;
   }
   return src.length;
 }
@@ -57,17 +62,24 @@ function splitCommands(src, powershell) {
   const endWord = () => { if (word !== null) words.push(word); word = null; };
   const endCommand = () => { endWord(); if (words.length) commands.push(words); words = []; };
 
+  // Une commande placée dans une autre, $(...) ou `...`, est exécutée, même entre guillemets
+  // doubles. Elle est contrôlée à part et reste une partie du mot en cours.
+  const nested = (from, end) => {
+    commands.push(...splitCommands(src.slice(from, end), powershell));
+    word = `${word ?? ''}$()`;
+    return end;
+  };
+
   for (let i = 0; i < src.length; i++) {
     const c = src[i];
-    if (quote) {
+    if (quote !== "'" && c === '$' && src[i + 1] === '(') {
+      i = nested(i + 2, closingParen(src, i + 1, escape));
+    } else if (quote !== "'" && c === '`' && !powershell) {
+      const end = src.indexOf('`', i + 1);
+      i = nested(i + 1, end === -1 ? src.length : end);
+    } else if (quote) {
       if (c === quote) quote = '';
       else if (c === escape && quote === '"' && i + 1 < src.length) word += src[++i];
-      else if (c === '$' && src[i + 1] === '(' && quote === '"') {
-        // Une commande entre guillemets, "$(...)", est bien exécutée.
-        const end = closingParen(src, i + 1);
-        commands.push(...splitCommands(src.slice(i + 2, end), powershell));
-        i = end;
-      }
       else word += c;
     } else if (c === '"' || c === "'") {
       quote = c;
@@ -84,7 +96,7 @@ function splitCommands(src, powershell) {
     } else if (c === '}' && braces && word !== null) {
       braces--;
       word += c;
-    } else if (';|&\n(){}`'.includes(c)) {
+    } else if (';|&\n(){}'.includes(c)) {
       endCommand();
     } else if (/\s/.test(c)) {
       endWord();

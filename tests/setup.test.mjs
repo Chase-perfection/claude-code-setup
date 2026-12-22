@@ -286,6 +286,43 @@ describe('setup', { concurrency: 4 }, () => {
     assert.deepEqual(snapshot(dir), {});
   });
 
+  test("s'arrête si un fichier change pendant la question", async () => {
+    // Fait croire à un terminal, pour que la question soit posée.
+    const tty = "data:text/javascript,Object.defineProperty(process.stdin,'isTTY',{value:true})";
+    const answer = (dir, before) => new Promise((resolve, reject) => {
+      const child = spawn(process.execPath, ['--import', tty, path.join(root, 'scripts/setup.mjs'), '--target', dir], { env });
+      let out = '';
+      let asked = false;
+      const read = (d) => {
+        out += d;
+        if (asked || !out.includes('[o/N]')) return;
+        asked = true;
+        before();
+        child.stdin.end('o\n');
+      };
+      child.stdout.on('data', read);
+      child.stderr.on('data', read);
+      child.on('error', reject);
+      child.on('close', (code) => resolve({ code, out }));
+    });
+    const dir = home(MINE);
+    const changed = '{"model":"sonnet"}';
+    const r = await answer(dir, () => fs.writeFileSync(path.join(dir, 'settings.json'), changed));
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, /ont changé pendant la question/);
+    assert.deepEqual(snapshot(dir), { ...MINE, 'settings.json': changed });
+    const again = await answer(dir, () => {});
+    assert.equal(again.code, 0, again.out);
+    assert.equal(json(dir).model, 'sonnet');
+  });
+
+  test('accepte un dossier au nom inhabituel', async () => {
+    const dir = path.join(home(), "a $& $1 é'b");
+    await ok(dir);
+    const { args } = json(dir).hooks.PreToolUse[0].hooks[0];
+    assert.ok(fs.existsSync(args[0]), args[0]);
+  });
+
   test('explique une option inconnue', async () => {
     const r = await setup(home(), '--nope');
     assert.equal(r.code, 1);

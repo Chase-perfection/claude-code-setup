@@ -15,11 +15,11 @@ Installe la configuration Claude Code du dépôt https://github.com/Chase-perfec
 2. Clone le dépôt dans mon dossier personnel, sous le nom claude-code-setup. S'il y est déjà, mets-le à jour avec : git pull --ff-only
 3. Lis README.md, tout le dossier claude (dont claude/hooks/ia-setup/git-guard.cjs, lancé à chaque commande), scripts/setup.mjs, install.ps1 et install.sh. Signale-moi tout ce qui te paraît risqué.
 4. Depuis le dossier du dépôt, affiche les changements prévus sans rien modifier :
-   - Windows : powershell -ExecutionPolicy Bypass -File .\install.ps1 -DryRun
+   - Windows : powershell -ExecutionPolicy Bypass -File ./install.ps1 -DryRun
    - macOS ou Linux : ./install.sh --dry-run
 5. Résume-moi ces changements en quelques lignes, puis attends mon accord. N'installe rien avant que j'aie dit oui.
 6. Après mon accord, installe :
-   - Windows : powershell -ExecutionPolicy Bypass -File .\install.ps1 -Yes
+   - Windows : powershell -ExecutionPolicy Bypass -File ./install.ps1 -Yes
    - macOS ou Linux : ./install.sh --yes
 7. Donne-moi l'emplacement de la sauvegarde, la commande pour revenir en arrière, et rappelle-moi de redémarrer Claude Code.
 
@@ -147,7 +147,7 @@ Deux réglages existent pour des cas précis :
 
 ## Adapter à vos besoins
 
-- **Vos règles :** écrivez-les dans `~/.claude/CLAUDE.md`, en dehors du bloc délimité. Restez bref, car ce fichier est relu à chaque session.
+- **Vos règles :** écrivez-les dans `~/.claude/CLAUDE.md`, en dehors du bloc délimité. Restez bref, car ce fichier est relu à chaque session. Pour changer une seule des huit règles, retirez tout le bloc et recopiez en dehors les règles que vous gardez : un bloc modifié est remis à la version officielle à chaque mise à jour.
 - **Claude en français :** ajoutez `"language": "french"` dans `~/.claude/settings.json`. Les autres réglages sont dans la [documentation officielle](https://code.claude.com/docs/en/settings).
 - **Une règle vous gêne :** retirez-la de `~/.claude/settings.json`. Les mises à jour respecteront ce choix, comme la suppression de la compétence ou du bloc de `CLAUDE.md`. Pour une commande git, retirez aussi le hook `git-guard` du même fichier, ou modifiez `~/.claude/hooks/ia-setup/git-guard.cjs` : l'installeur gardera votre version, sans plus la mettre à jour.
 - **Une commande bloquée, pour une seule fois :** lancez-la vous-même dans votre terminal.
@@ -156,12 +156,12 @@ Deux réglages existent pour des cas précis :
 
 Ces règles évitent les accidents, mais ne sont pas une barrière de sécurité.
 
-- **Secrets :** certaines commandes peuvent encore afficher un `.env` : `grep -r CLE .`, `less .env`, `cat .en*`, `source .env; echo $CLE`, ou un script. Seuls les noms de fichiers courants sont couverts. À l'inverse, quelques fichiers sans secret sont bloqués, comme un certificat public en `.pem`.
-- **Git :** `git-guard` ne voit pas les commandes cachées dans une autre, comme `bash -c "git push --force"`, ni celles d'un script ou d'un alias git. Il couvre git, pas les autres outils.
+- **Secrets :** certaines commandes peuvent encore afficher un `.env` : `grep -r CLE .`, `less .env`, `cat .en*`, `source .env; echo $CLE`, un chemin PowerShell avec une variable, comme `Get-Content $HOME\.ssh\id_rsa`, ou un script. Seuls les noms de fichiers courants sont couverts. À l'inverse, quelques fichiers sans secret sont bloqués, comme un certificat public en `.pem`, et Claude ne peut pas créer un fichier protégé, même avec `cp .env.example .env.local`.
+- **Git :** `git-guard` ne voit pas les commandes cachées dans une autre, comme `bash -c "git push --force"`, ni celles d'un script ou d'un alias git. Il couvre git, pas les autres outils : `pnpm publish` ou `gh release create`, par exemple, ne sont pas contrôlés.
 - **Panne :** si le script de contrôle ne peut pas se lancer, vos commandes continuent de fonctionner, sans ce contrôle. Pour tout bloquer dans ce cas, ajoutez `"onFailure": "block"` au hook `git-guard` dans `~/.claude/settings.json` (Claude Code 2.1.295 ou plus récent).
 - **Outils qui réécrivent les commandes :** Claude Code vérifie la commande réécrite. Un hook qui change `cat .env` en `outil read .env` contourne donc les interdictions.
 
-Pour une vraie isolation, utilisez le [bac à sable](https://code.claude.com/docs/en/sandboxing) de Claude Code (macOS, Linux et WSL2, mais pas Windows seul) ou un conteneur. Le bac à sable applique aussi les interdictions de lecture : des outils comme npm, gh ou Docker peuvent y perdre l'accès à leurs identifiants.
+Pour une vraie isolation, utilisez un conteneur ou une machine virtuelle. Le [bac à sable](https://code.claude.com/docs/en/sandboxing) de Claude Code (macOS, Linux et WSL2, mais pas Windows seul) limite les dégâts d'une commande, mais n'est pas une barrière de sécurité, selon Anthropic. Il applique aussi les interdictions de lecture : des outils comme npm, gh ou Docker peuvent y perdre l'accès à leurs identifiants.
 
 ## Modifier ce dépôt
 
