@@ -7,7 +7,7 @@ import { after, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'ia setup ')); // the space is deliberate
+const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'ia setup ')); // l'espace est voulue
 after(() => fs.rmSync(temp, { recursive: true, force: true }));
 
 let n = 0;
@@ -20,7 +20,7 @@ function home(files = {}) {
   }
   return dir;
 }
-// HOME points into the temporary folder too, so a mistake cannot reach the real one.
+// HOME pointe aussi vers le dossier temporaire : une erreur ne peut pas toucher le vrai.
 const env = { ...process.env, HOME: temp, USERPROFILE: temp, CLAUDE_CONFIG_DIR: path.join(temp, 'default') };
 function run(command, args) {
   return new Promise((resolve, reject) => {
@@ -36,7 +36,7 @@ const setup = (dir, ...args) => run(process.execPath, [path.join(root, 'scripts/
 const ok = async (dir, ...args) => { const r = await setup(dir, '--yes', ...args); assert.equal(r.code, 0, r.out); return r.out; };
 const read = (dir, rel) => fs.readFileSync(path.join(dir, rel), 'utf8');
 const json = (dir) => JSON.parse(read(dir, 'settings.json'));
-// Every file except our own state and backups.
+// Tous les fichiers, sauf notre état et nos sauvegardes.
 function snapshot(dir) {
   return Object.fromEntries(fs.readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile())
     .map((e) => path.relative(dir, path.join(e.parentPath ?? e.path, e.name)).split(path.sep).join('/'))
@@ -55,7 +55,7 @@ const MINE = {
 };
 
 describe('setup', { concurrency: 4 }, () => {
-  test('installs into an empty folder, then uninstalls to nothing', async () => {
+  test('installe dans un dossier vide, puis retire tout', async () => {
     const dir = home();
     await ok(dir);
     const hook = json(dir).hooks.PreToolUse[0].hooks[0];
@@ -66,7 +66,7 @@ describe('setup', { concurrency: 4 }, () => {
     assert.deepEqual(snapshot(dir), {});
   });
 
-  test('merges with existing settings and keeps every user value', async () => {
+  test("complète les réglages existants et garde ceux de l'utilisateur", async () => {
     const dir = home(MINE);
     await ok(dir);
     const s = json(dir);
@@ -83,7 +83,7 @@ describe('setup', { concurrency: 4 }, () => {
     assert.equal(read(dir, '.credentials.json'), MINE['.credentials.json']);
   });
 
-  test('a second run changes nothing', async () => {
+  test('relancer ne change rien', async () => {
     const dir = home(MINE);
     await ok(dir, '--with', 'rtk');
     const first = snapshot(dir);
@@ -92,16 +92,16 @@ describe('setup', { concurrency: 4 }, () => {
     assert.equal(fs.readdirSync(path.join(dir, 'ia-setup/backups')).length, 1);
   });
 
-  test('restore brings back the exact bytes', async () => {
+  test("restaurer rend les fichiers à l'octet près", async () => {
     const dir = home(MINE);
     await ok(dir);
     await ok(dir, '--with', 'rtk,compact-subagent');
     await ok(dir, '--restore');
     assert.deepEqual(snapshot(dir), MINE);
-    assert.match(await ok(dir), /Terminé/); // and it can be installed again
+    assert.match(await ok(dir), /Terminé/); // et on peut réinstaller
   });
 
-  test('uninstall removes only our additions and keeps later user changes', async () => {
+  test("désinstaller ne retire que nos ajouts et garde les changements faits après", async () => {
     const dir = home(MINE);
     await ok(dir);
     const s = json(dir);
@@ -116,7 +116,7 @@ describe('setup', { concurrency: 4 }, () => {
     assert.deepEqual(Object.keys(snapshot(dir)), Object.keys(MINE).sort());
   });
 
-  test('packs are off by default, remembered, and removable', async () => {
+  test('les packs sont désactivés par défaut, retenus et retirables', async () => {
     const dir = home();
     await ok(dir);
     assert.ok(!('hooks/ia-setup/rtk-rewrite.cjs' in snapshot(dir)));
@@ -128,7 +128,7 @@ describe('setup', { concurrency: 4 }, () => {
     assert.ok(!('hooks/ia-setup/rtk-rewrite.cjs' in snapshot(dir)));
   });
 
-  test('never overwrites a file the user owns or edited', async () => {
+  test("n'écrase jamais un fichier écrit ou modifié par l'utilisateur", async () => {
     const skill = 'skills/publish-check/SKILL.md';
     const dir = home({ [skill]: 'my own' });
     assert.match(await ok(dir), /reste donc tel quel/);
@@ -140,10 +140,10 @@ describe('setup', { concurrency: 4 }, () => {
     assert.equal(read(dir, skill), 'my own');
   });
 
-  test('updates rules and files that changed between versions', async () => {
+  test('met à jour les règles qui ont changé entre deux versions', async () => {
     const dir = home();
     await ok(dir);
-    // Pretend an older version had shipped one more rule and one more file.
+    // Fait comme si une ancienne version avait fourni une règle de plus.
     const stateFile = path.join(dir, 'ia-setup/state.json');
     const state = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
     const s = json(dir);
@@ -155,7 +155,7 @@ describe('setup', { concurrency: 4 }, () => {
     assert.ok(!json(dir).permissions.deny.includes('Old(rule)'));
   });
 
-  test('stops without changing anything when it cannot be sure', async () => {
+  test("s'arrête sans rien changer en cas de doute", async () => {
     for (const files of [{ 'settings.json': '{ // comment\n}' }, { 'settings.json': '[]' }, { 'settings.json': '{"permissions":{"deny":"x"}}' }, { 'CLAUDE.md': '<!-- ia-setup:start -->\nno end' }]) {
       const dir = home(files);
       const r = await setup(dir, '--yes');
@@ -165,7 +165,7 @@ describe('setup', { concurrency: 4 }, () => {
     }
   });
 
-  test('dry run and a missing terminal change nothing', async () => {
+  test("la simulation et l'absence de terminal ne changent rien", async () => {
     const dir = home(MINE);
     assert.match((await setup(dir, '--dry-run')).out, /Simulation/);
     assert.equal((await setup(dir)).code, 1);
@@ -173,12 +173,12 @@ describe('setup', { concurrency: 4 }, () => {
     assert.ok(!fs.existsSync(path.join(dir, 'ia-setup')));
   });
 
-  test('explains unknown packs and guides', async () => {
+  test('explique les packs inconnus et les guides', async () => {
     assert.match((await setup(home(), '--with', 'nope')).out, /pack inconnu/);
     assert.match((await setup(home(), '--with', 'ruflo')).out, /est un guide/);
   });
 
-  test('writes through a symlink', { skip: process.platform === 'win32' }, async () => {
+  test('écrit à travers un lien symbolique', { skip: process.platform === 'win32' }, async () => {
     const dir = home({ 'dotfiles.json': '{}' });
     fs.symlinkSync(path.join(dir, 'dotfiles.json'), path.join(dir, 'settings.json'));
     await ok(dir);
@@ -186,7 +186,7 @@ describe('setup', { concurrency: 4 }, () => {
     assert.ok(JSON.parse(read(dir, 'dotfiles.json')).permissions);
   });
 
-  // install.ps1 or install.sh, with options given as [Windows, elsewhere] pairs.
+  // install.ps1 ou install.sh, avec des options données par paires [Windows, ailleurs].
   const win = process.platform === 'win32';
   const launch = async (dir, ...options) => {
     const args = options.flatMap((o) => o[win ? 0 : 1]);
@@ -198,24 +198,24 @@ describe('setup', { concurrency: 4 }, () => {
   };
   const YES = ['-Yes', '--yes'];
 
-  test('launcher: installs packs', async () => {
+  test('lanceur : installe des packs', async () => {
     const dir = home(MINE);
     await launch(dir, YES, [['-With', 'rtk,compact-subagent'], ['--with', 'rtk,compact-subagent']]);
     assert.ok('agents/general-purpose.md' in snapshot(dir));
     assert.ok('hooks/ia-setup/rtk-rewrite.cjs' in snapshot(dir));
   });
-  test('launcher: restores', async () => {
+  test('lanceur : restaure', async () => {
     const dir = home(MINE);
     await ok(dir);
     await launch(dir, YES, ['-Restore', '--restore']);
     assert.deepEqual(snapshot(dir), MINE);
   });
-  test('launcher: uninstalls', async () => {
+  test('lanceur : désinstalle', async () => {
     const dir = home(MINE);
     await ok(dir);
     await launch(dir, YES, ['-Uninstall', '--uninstall']);
     assert.deepEqual(json(dir), JSON.parse(MINE['settings.json']));
     assert.deepEqual(Object.keys(snapshot(dir)), Object.keys(MINE).sort());
   });
-  test('launcher: lists packs', async () => assert.match(await launch(home(), ['-List', '--list']), /compact-subagent/));
+  test('lanceur : liste les packs', async () => assert.match(await launch(home(), ['-List', '--list']), /compact-subagent/));
 });

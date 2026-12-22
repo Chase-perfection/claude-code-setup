@@ -1,5 +1,5 @@
 #!/bin/sh
-# Installer for macOS and Linux. Options: ./install.sh --help
+# Installeur pour macOS et Linux. Options : ./install.sh --help
 set -eu
 if ! command -v node >/dev/null 2>&1; then
   echo "Il faut Node.js 20 ou plus : https://nodejs.org" >&2

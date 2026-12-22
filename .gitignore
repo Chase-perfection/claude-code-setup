@@ -8,9 +8,9 @@
 .credentials.json
 settings.local.json
 
-# Your own list of words that must never be published (read by scripts/check.mjs)
+# Votre liste de mots à ne jamais publier (lue par scripts/check.mjs)
 .private-terms
 
-# Noise
+# Fichiers inutiles
 node_modules/
 .DS_Store

@@ -1,8 +1,8 @@
-// Install, update, uninstall or restore this setup in a Claude Code config folder.
-// Run it through install.ps1 or install.sh, or directly: node scripts/setup.mjs --help
+// Installe, met à jour, retire ou restaure cette configuration dans un dossier Claude Code.
+// À lancer avec install.ps1 ou install.sh, ou directement : node scripts/setup.mjs --help
 //
-// Principles: show the plan first, back up every file before changing it, merge
-// instead of overwriting, and record what was added so uninstall removes only that.
+// Principes : montrer les changements d'abord, sauvegarder chaque fichier avant de le
+// modifier, compléter au lieu d'écraser, et noter les ajouts pour ne retirer qu'eux.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -55,9 +55,9 @@ const walk = (dir, base = dir) => (fs.existsSync(dir) ? fs.readdirSync(dir, { wi
     return e.isDirectory() ? walk(full, base) : [path.relative(base, full).split(path.sep).join('/')];
   });
 
-// ---------- what this repository provides ----------
+// ---------- ce que ce dépôt fournit ----------
 
-// Installable packs hold a files/ folder or a settings.json; others are guides.
+// Un pack installable contient un dossier files/ ou un settings.json ; les autres sont des guides.
 function listPacks() {
   return fs.readdirSync(path.join(REPO, 'optional')).sort().map((name) => {
     const dir = path.join(REPO, 'optional', name);
@@ -84,8 +84,8 @@ function loadPayload(packNames, target) {
   };
 }
 
-// Flatten settings into { path, value } items. Array members become one item each
-// ("list"), so they can be merged into, and removed from, the user's own lists.
+// Met les réglages à plat, en éléments { path, value }. Chaque membre d'un tableau devient
+// un élément (« list »), pour l'ajouter aux listes de l'utilisateur ou l'en retirer.
 function toItems(node, trail = []) {
   return Object.entries(node).flatMap(([key, value]) => {
     const here = [...trail, key];
@@ -94,7 +94,7 @@ function toItems(node, trail = []) {
   });
 }
 
-// ---------- settings.json merge ----------
+// ---------- fusion de settings.json ----------
 
 const same = (a, b) => isDeepStrictEqual(a, b);
 
@@ -134,7 +134,7 @@ function removeItems(settings, items) {
   return removed;
 }
 
-// Drop the containers we created, deepest first, when nothing is left in them.
+// Retire les conteneurs que nous avons créés, du plus profond au moins profond, s'ils sont vides.
 function pruneCreated(settings, created) {
   return [...created].sort((a, b) => b.length - a.length).filter((steps) => {
     const parent = steps.slice(0, -1).reduce((n, k) => n?.[k], settings);
@@ -169,7 +169,7 @@ function mergeSettings(settings, items, previous) {
   return { added, removed, kept, state: { items: owned, created: pruneCreated(settings, created) } };
 }
 
-// Write JSON the way the user's file was written: indent, line ends, last newline.
+// Écrit le JSON comme le fichier d'origine : indentation, fins de ligne, dernier retour.
 function formatLike(original, value) {
   const indent = original?.match(/^\uFEFF?\s*\{\r?\n([ \t]+)/)?.[1] ?? '  ';
   let text = JSON.stringify(value, null, indent);
@@ -178,7 +178,7 @@ function formatLike(original, value) {
   return original?.includes('\r\n') ? text.replace(/\n/g, '\r\n') : text;
 }
 
-// ---------- CLAUDE.md block ----------
+// ---------- bloc de CLAUDE.md ----------
 
 function checkMarkers(text) {
   const starts = text.split('<!-- ia-setup:start').length - 1;
@@ -205,7 +205,7 @@ function dropBlock(original, gap) {
   return before + after;
 }
 
-// ---------- plan ----------
+// ---------- changements prévus ----------
 
 const EMPTY = { version: 1, packs: [], files: {}, settings: { items: [], created: [] }, gap: '' };
 
@@ -214,7 +214,7 @@ function loadState(target) {
   return raw ? parseJson(raw.toString('utf8'), 'ia-setup/state.json') : null;
 }
 
-// A plan lists writes ({ rel, data }, data null = delete) plus notes for the user.
+// Un plan liste les écritures ({ rel, data }, data null = supprimer) et les messages à afficher.
 function planInstall(target, packs, uninstall) {
   const previous = loadState(target) ?? EMPTY;
   const payload = uninstall ? { files: new Map(), memory: null, items: [] } : loadPayload(packs, target);
@@ -264,7 +264,7 @@ function planInstall(target, packs, uninstall) {
       if (known) state.files[rel] = known;
       continue;
     }
-    // A file that was already there, identical, stays the user's.
+    // Un fichier identique déjà présent reste celui de l'utilisateur.
     if (current?.equals(data)) { if (known) state.files[rel] = sha(data); continue; }
     state.files[rel] = sha(data);
     writes.push({ rel, data });
@@ -284,7 +284,7 @@ function planInstall(target, packs, uninstall) {
 const describeHook = (group) => `contrôle sur ${group.matcher ?? 'tout'} : ${(group.hooks ?? [])
   .map((h) => [h.command, ...(h.args ?? [])].join(' ')).join('; ')}`;
 
-// ---------- backups ----------
+// ---------- sauvegardes ----------
 
 const backupRoot = (target) => path.join(target, 'ia-setup', 'backups');
 const listBackups = (target) => (fs.existsSync(backupRoot(target)) ? fs.readdirSync(backupRoot(target)) : [])
@@ -294,12 +294,12 @@ function planRestore(target, name) {
   const names = listBackups(target);
   if (!names.length) fail(`aucune sauvegarde dans ${backupRoot(target)}.`);
   const read = (n) => parseJson(fs.readFileSync(path.join(backupRoot(target), n, 'backup.json'), 'utf8'), `${n}/backup.json`);
-  // Default: the last time this setup was installed on a folder that did not have it.
+  // Par défaut : la dernière installation dans un dossier qui n'avait pas cette configuration.
   const isFirstInstall = (n) => read(n).action === 'install' && read(n).files.some((f) => f.rel === 'ia-setup/state.json' && !f.existed);
   const chosen = name || names.filter(isFirstInstall).at(-1) || names[0];
   if (!names.includes(chosen)) fail(`aucune sauvegarde nommée « ${chosen} ». Disponibles : ${names.join(', ')}`);
-  // Files first touched by a later run did not change before it, so the earliest
-  // record at or after the chosen backup tells what each file was at that time.
+  // Un fichier touché seulement plus tard n'avait pas changé avant : la première trace à
+  // partir de la sauvegarde choisie dit donc ce qu'il contenait à ce moment-là.
   const wanted = new Map();
   for (const n of names.slice(names.indexOf(chosen))) {
     for (const { rel, existed } of read(n).files) {
@@ -324,7 +324,7 @@ function backUp(target, action, writes) {
   const dir = path.join(backupRoot(target), name);
   fs.mkdirSync(path.join(dir, 'files'), { recursive: true, mode: 0o700 });
   const files = [];
-  // The state file is backed up too, so a restore also restores what we think we own.
+  // Le fichier d'état est sauvegardé aussi : une restauration rétablit la liste de nos ajouts.
   for (const rel of [...writes.map((w) => w.rel), 'ia-setup/state.json']) {
     const data = readIf(path.join(target, rel));
     if (data) {
@@ -338,13 +338,13 @@ function backUp(target, action, writes) {
   return dir;
 }
 
-// ---------- apply ----------
+// ---------- application ----------
 
 function writeFile(target, rel, data) {
   let file = path.join(target, rel);
   if (data === null) {
     fs.rmSync(file, { force: true });
-    // Remove folders this left empty, never the config folder itself.
+    // Retire les dossiers devenus vides, jamais le dossier de configuration lui-même.
     for (let dir = path.dirname(file); dir !== target && dir.startsWith(target + path.sep); dir = path.dirname(dir)) {
       try { fs.rmdirSync(dir); } catch { break; }
     }
@@ -352,7 +352,7 @@ function writeFile(target, rel, data) {
   }
   fs.mkdirSync(path.dirname(file), { recursive: true });
   let mode = rel === 'settings.json' ? 0o600 : 0o644;
-  // Follow a symlink (dotfiles repositories) instead of replacing it.
+  // Suit un lien symbolique (dépôts de dotfiles) au lieu de le remplacer.
   if (fs.existsSync(file)) { file = fs.realpathSync(file); mode = fs.statSync(file).mode & 0o777; }
   const temp = `${file}.ia-setup-tmp`;
   fs.writeFileSync(temp, data, { mode });
@@ -370,7 +370,7 @@ async function confirm(question) {
 const names = (list) => (list ?? []).flatMap((v) => v.split(',')).map((v) => v.trim()).filter(Boolean);
 
 async function main(argv) {
-  // --restore may stand alone: give it an empty value.
+  // --restore peut être seul : lui donner une valeur vide.
   const args = argv.flatMap((a, i) => (a === '--restore' && (!argv[i + 1] || argv[i + 1].startsWith('--')) ? ['--restore='] : [a]));
   let o;
   try {

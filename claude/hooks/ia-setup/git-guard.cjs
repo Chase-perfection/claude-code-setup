@@ -1,14 +1,15 @@
-// PreToolUse hook for Bash and PowerShell.
-// Blocks three git habits that lose or leak work: force push, hard reset and
-// blanket "git add". The deny rules in settings.json catch the usual spelling;
-// this catches the others, such as `git -C dir push -uf` or `git push origin +main`.
+// Hook PreToolUse pour Bash et PowerShell.
+// Bloque trois habitudes git qui font perdre ou fuiter du travail : l'envoi forcé,
+// `git reset --hard` et l'ajout global. Les règles deny de settings.json couvrent
+// l'écriture habituelle ; ce script couvre les autres, comme `git -C dir push -uf`
+// ou `git push origin +main`.
 //
-// It is a guardrail, not a security boundary: a script can still call git itself.
-// It fails open: on unexpected input or any error it prints nothing and exits 0,
-// so the normal permission flow decides.
+// C'est un garde-fou, pas une barrière de sécurité : un script peut encore appeler git.
+// En cas d'entrée inattendue ou d'erreur, il n'affiche rien et rend 0 : les
+// autorisations habituelles de Claude Code décident alors.
 'use strict';
 
-// Remove heredoc bodies and PowerShell here-strings, which are text, not commands.
+// Retire les heredocs et les here-strings PowerShell : c'est du texte, pas des commandes.
 function stripText(src, powershell) {
   if (powershell) return src.replace(/@(['"])[ \t]*\r?\n[\s\S]*?\r?\n\1@/g, "''");
   const out = [];
@@ -27,7 +28,7 @@ function stripText(src, powershell) {
   return out.join('\n');
 }
 
-// Split a command line into simple commands, each a list of unquoted words.
+// Découpe une ligne en commandes simples, chacune étant une liste de mots sans guillemets.
 function splitCommands(src, powershell) {
   const commands = [];
   const escape = powershell ? '`' : '\\';
@@ -68,7 +69,7 @@ const PREFIXES = new Set(['sudo', 'command', 'builtin', 'exec', 'env', 'time', '
   'timeout', 'xargs', 'rtk', 'then', 'do', 'else', 'if', 'while', '!']);
 const GLOBAL_WITH_VALUE = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--exec-path', '--config-env']);
 
-// Return { sub, args } when the words are a git call, else null.
+// Rend { sub, args } si les mots forment un appel à git, sinon null.
 function parseGit(words) {
   let i = 0;
   let prefixed = false;
@@ -77,7 +78,7 @@ function parseGit(words) {
     if (/^(.*[\\/])?git(\.exe)?$/i.test(w)) break;
     if (PREFIXES.has(w)) { prefixed = true; continue; }
     if (/^\w+=/.test(w)) continue;
-    // Options and durations of a prefix, such as `timeout -k 5 30s git ...`.
+    // Options et durées d'un préfixe, comme `timeout -k 5 30s git ...`.
     if (prefixed && /^(-.*|\d+[smhd]?)$/.test(w)) continue;
     return null;
   }
@@ -96,16 +97,16 @@ function reasonFor({ sub, args }) {
     const forced = options.includes('--force') || options.includes('--mirror')
       || options.some((a) => /^-[A-Za-z]+$/.test(a) && !a.startsWith('-o') && a.includes('f'))
       || args.some((a) => /^\+./.test(a));
-    if (forced) return 'Force push can erase commits other people pushed. Push normally, or ask the user to run it themself (--force-with-lease is the safer form).';
+    if (forced) return "Un envoi forcé peut effacer les commits d'autres personnes. Fais un push normal, ou demande à l'utilisateur de lancer la commande lui-même (--force-with-lease est la forme la plus sûre).";
   }
   if (sub === 'reset' && options.includes('--hard')) {
-    return 'git reset --hard throws away uncommitted work. Use git stash, git restore <file> or git revert, or ask the user to run it themself.';
+    return "git reset --hard efface le travail qui n'est pas dans un commit. Utilise git stash, git restore <fichier> ou git revert, ou demande à l'utilisateur de lancer la commande lui-même.";
   }
   if (sub === 'add') {
     if (short('n') || options.includes('--dry-run')) return null;
     const everything = short('A') || options.includes('--all') || options.includes('--no-ignore-removal')
       || args.some((a) => ['.', './', '.\\', ':/', '*'].includes(a));
-    if (everything) return 'Blanket git add can stage secrets and unrelated files. Run git status, then add the files you mean by name.';
+    if (everything) return "Un ajout global peut inclure des secrets et des fichiers sans rapport. Lance git status, puis ajoute par leur nom les fichiers voulus.";
   }
   return null;
 }
@@ -135,5 +136,5 @@ process.stdin.on('end', () => {
         permissionDecisionReason: reason,
       },
     }));
-  } catch { /* fail open */ }
+  } catch { /* en cas d'erreur, ne rien bloquer */ }
 });

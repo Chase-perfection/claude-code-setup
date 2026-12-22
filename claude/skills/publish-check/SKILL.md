@@ -1,24 +1,24 @@
 ---
 name: publish-check
-description: Check a git repository for secrets, personal data, licence gaps and private history. Use before a repo is made public or shared outside the team, or when asked if it is safe to share.
+description: Cherche dans un dépôt git les secrets, les données personnelles, les problèmes de licence et l'historique privé. À utiliser avant de rendre un dépôt public ou de le partager hors de l'équipe, ou quand on demande s'il peut être partagé sans risque.
 ---
 
-# Publish check
+# Contrôle avant publication
 
-Read-only. Do not change visibility, rewrite history, push or delete anything during this check.
+Lecture seule. Pendant ce contrôle, ne change pas la visibilité, ne réécris pas l'historique, ne fais aucun push et ne supprime rien.
 
-Making a repository public also publishes every commit, branch, tag, pull request, issue and Actions log. Check the history as carefully as the files.
+Rendre un dépôt public publie aussi chaque commit, branche, tag, pull request, ticket et journal GitHub Actions. Contrôle l'historique avec autant de soin que les fichiers.
 
-1. **Tracked files.** Search `git ls-files` for API keys, tokens, private keys, connection strings, `.env` files, email addresses, home-folder paths, internal host names, and employer, client or project names. Ask the user which names count as private if you cannot tell.
-2. **History.** List identities with `git log --all --format='%an <%ae>%n%cn <%ce>' | sort -u`. List files that were once committed with `git log --all --diff-filter=D --name-only --format=`. Search old content with `git log --all --oneline -G '<pattern>'` using the patterns from step 1.
-3. **Licence.** Is there a `LICENSE` file? Which files were copied from elsewhere, and do their licences allow redistribution with the required notices?
-4. **What strangers will hit.** Does the README explain what the project is and how to install it? Do any scripts or links depend on one machine or on a private service?
-5. **GitHub side**, if `gh` is available: workflows that use secrets, open pull requests and issues with private content, releases and their attached files.
+1. **Fichiers suivis.** Cherche dans `git ls-files` les clés d'API, les jetons, les clés privées, les chaînes de connexion, les fichiers `.env`, les adresses email, les chemins de dossiers personnels, les noms de machines internes et les noms d'employeur, de client ou de projet. Si tu ne peux pas savoir quels noms sont privés, demande-le.
+2. **Historique.** Liste les identités avec `git log --all --format='%an <%ae>%n%cn <%ce>' | sort -u`. Liste les fichiers supprimés depuis avec `git log --all --diff-filter=D --name-only --format=`. Cherche dans les anciens contenus avec `git log --all --oneline -G '<motif>'`, en reprenant les motifs de l'étape 1.
+3. **Licence.** Y a-t-il un fichier `LICENSE` ? Quels fichiers viennent d'ailleurs, et leur licence permet-elle de les redistribuer avec les mentions demandées ?
+4. **Ce que verra un inconnu.** Le README explique-t-il ce qu'est le projet et comment l'installer ? Des scripts ou des liens dépendent-ils d'une seule machine ou d'un service privé ?
+5. **Côté GitHub**, si `gh` est disponible : les workflows qui utilisent des secrets, les pull requests et tickets ouverts au contenu privé, les versions publiées et leurs fichiers joints.
 
-Report one table: finding, where (file and line, or commit), severity, fix. Give the location of a secret, never its value. State what you could not check.
+Rends un seul tableau : problème, emplacement (fichier et ligne, ou commit), gravité, correction. Donne l'emplacement d'un secret, jamais sa valeur. Indique ce que tu n'as pas pu contrôler.
 
-Then recommend a route:
+Recommande ensuite une solution :
 
-- **History is clean:** publish the repository as it is.
-- **History holds private data:** start a new repository from the clean files with one new commit and a noreply address, and keep the old one private. This is simpler and safer than rewriting history, because old commits can survive in forks, pull requests and caches.
-- **A real secret was ever committed:** it must be revoked and replaced first, whichever route is chosen.
+- **L'historique est propre :** publier le dépôt tel quel.
+- **L'historique contient des données privées :** créer un nouveau dépôt à partir des fichiers propres, avec un seul commit et une adresse noreply, et garder l'ancien privé. C'est plus simple et plus sûr que de réécrire l'historique, car les anciens commits peuvent survivre dans les forks, les pull requests et les caches.
+- **Un vrai secret a déjà été dans un commit :** il faut d'abord le révoquer et le remplacer, quelle que soit la solution choisie.

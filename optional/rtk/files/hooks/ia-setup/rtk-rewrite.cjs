@@ -1,8 +1,8 @@
-// PreToolUse hook (Bash): send the command through `rtk rewrite`, so that its
-// output is shortened before Claude reads it. Applies to subagents too.
+// Hook PreToolUse (Bash) : fait passer la commande par `rtk rewrite`, pour raccourcir
+// sa sortie avant que Claude la lise. S'applique aussi aux sous-agents.
 //
-// A command rtk does not know (exit 1, empty output) is left alone, and any
-// failure of rtk or of this script lets the command run unchanged.
+// Une commande inconnue de rtk (code 1, sortie vide) reste telle quelle, et toute
+// panne de rtk ou de ce script laisse la commande s'exécuter sans changement.
 'use strict';
 const { execFileSync } = require('child_process');
 
@@ -18,7 +18,7 @@ process.stdin.on('end', () => {
         try {
             out = execFileSync('rtk', ['rewrite', cmd], { encoding: 'utf8', timeout: 3000, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
         } catch (e) {
-            // rtk 0.35 exits 3 when it rewrites a command (0 in older builds); 1 = no equivalent.
+            // rtk 0.35 rend 3 quand il réécrit une commande (0 avant) ; 1 = pas d'équivalent.
             if (e.status !== 3 || typeof e.stdout !== 'string') return;
             out = e.stdout.trim();
         }
@@ -29,5 +29,5 @@ process.stdin.on('end', () => {
                 updatedInput: { ...input.tool_input, command: out }
             }
         }));
-    } catch { /* never block a command */ }
+    } catch { /* ne jamais bloquer une commande */ }
 });

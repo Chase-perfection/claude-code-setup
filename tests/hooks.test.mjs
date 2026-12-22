@@ -42,7 +42,7 @@ const allowed = [
 
 describe('git-guard', { concurrency: 8 }, () => {
   for (const c of blocked) {
-    test(`blocks: ${JSON.stringify(c)}`, async () => {
+    test(`bloque : ${JSON.stringify(c)}`, async () => {
       const r = await run(guard, call(c));
       assert.equal(r.code, 0);
       const o = JSON.parse(r.out).hookSpecificOutput;
@@ -52,15 +52,15 @@ describe('git-guard', { concurrency: 8 }, () => {
     });
   }
   for (const c of allowed) {
-    test(`allows: ${JSON.stringify(c)}`, async () => assert.deepEqual(await run(guard, call(c)), { code: 0, out: '', err: '' }));
+    test(`laisse passer : ${JSON.stringify(c)}`, async () => assert.deepEqual(await run(guard, call(c)), { code: 0, out: '', err: '' }));
   }
-  test('PowerShell syntax', async () => {
+  test('syntaxe PowerShell', async () => {
     for (const c of ['git push --force', '& git.exe reset --hard', 'cd C:\\x; git add .', 'git add .\\', 'git push `\n -f']) {
       assert.match((await run(guard, call(c, 'PowerShell'))).out, /"deny"/, c);
     }
     assert.equal((await run(guard, call("git commit -m @'\ngit push --force\n'@", 'PowerShell'))).out, '');
   });
-  test('fails open on bad input', async () => {
+  test('ne bloque rien si les données reçues sont invalides', async () => {
     for (const bad of ['', 'not json', 'null', '{}', { tool_name: 'Bash' }, { tool_name: 'Bash', tool_input: { command: 5 } }, { tool_name: 'Read', tool_input: { command: 'git push -f' } }]) {
       assert.deepEqual(await run(guard, bad), { code: 0, out: '', err: '' });
     }
@@ -69,15 +69,15 @@ describe('git-guard', { concurrency: 8 }, () => {
 
 describe('rtk-rewrite', () => {
   const emptyPath = (dir) => ({ ...Object.fromEntries(Object.entries(process.env).filter(([k]) => k.toUpperCase() !== 'PATH')), PATH: dir });
-  test('leaves the command alone when rtk is missing or the input is bad', async () => {
+  test('laisse la commande telle quelle si rtk est absent ou les données invalides', async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'no-rtk-'));
     for (const input of [call('git status'), 'not json', '{}']) {
       assert.deepEqual(await run(rtk, input, emptyPath(dir)), { code: 0, out: '', err: '' });
     }
     fs.rmSync(dir, { recursive: true });
   });
-  // A fake rtk needs a shebang script, which Windows cannot start without a shell.
-  test('uses the rewritten command and keeps the other fields', { skip: process.platform === 'win32' }, async () => {
+  // Un faux rtk est un script avec shebang, que Windows ne peut pas lancer sans shell.
+  test('utilise la commande réécrite et garde les autres champs', { skip: process.platform === 'win32' }, async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rtk-'));
     fs.writeFileSync(path.join(dir, 'rtk'), '#!/bin/sh\necho "rtk $2"\nexit 3\n', { mode: 0o755 });
     const input = call('git status');
