@@ -72,25 +72,20 @@ export function runChecks(root = ROOT) {
   }
 
   // Réglages : seulement des clés choisies exprès, aucune règle allow, chaque script de hook présent.
-  const packs = fs.readdirSync(path.join(root, 'optional'));
-  for (const name of packs) if (!has(`optional/${name}/README.md`)) report(`optional/${name}`, 'il manque un README.md');
-  const sources = [['claude/settings.json', ['claude']],
-    ...packs.filter((p) => has(`optional/${p}/settings.json`)).map((p) => [`optional/${p}/settings.json`, ['claude', `optional/${p}/files`]])];
-  for (const [file, folders] of sources) {
-    let settings;
-    try { settings = JSON.parse(read(file)); } catch { continue; } // déjà signalé plus haut
-    for (const key of Object.keys(settings)) {
-      if (!['$schema', 'permissions', 'hooks'].includes(key)) report(file, `clé inattendue « ${key} » : vérifiez la documentation officielle, puis ajoutez-la à scripts/check.mjs`);
-    }
-    if (settings.permissions?.allow) report(file, 'ne doit pas ajouter de règle allow');
-    for (const [, script] of JSON.stringify(settings).matchAll(/\{\{CLAUDE_DIR\}\}\/([^"]+)"/g)) {
-      if (!folders.some((d) => has(`${d}/${script}`))) report(file, `script de hook introuvable : ${script}`);
-    }
+  const file = 'claude/settings.json';
+  const settings = JSON.parse(read(file));
+  for (const key of Object.keys(settings)) {
+    if (!['$schema', 'permissions', 'hooks'].includes(key)) report(file, `clé inattendue « ${key} » : vérifiez la documentation officielle, puis ajoutez-la à scripts/check.mjs`);
   }
-  const deny = JSON.parse(read('claude/settings.json')).permissions.deny;
-  for (const rule of ['Read(//**/.env)', 'Read(~/.ssh/**)', ...['Bash', 'PowerShell'].flatMap((t) => [`${t}(git push --force *)`, `${t}(git reset --hard *)`, `${t}(git add -A *)`])]) {
-    if (!deny.includes(rule)) report('claude/settings.json', `règle deny manquante : ${rule}`);
+  if (settings.permissions?.allow) report(file, 'ne doit pas ajouter de règle allow');
+  for (const [, script] of JSON.stringify(settings).matchAll(/\{\{CLAUDE_DIR\}\}\/([^"]+)"/g)) {
+    if (!has(`claude/${script}`)) report(file, `script de hook introuvable : ${script}`);
   }
+  const { deny, ask } = settings.permissions;
+  for (const rule of ['Read(//**/.env)', 'Read(~/.ssh/**)', ...['Bash', 'PowerShell'].flatMap((t) => [`${t}(git push --force *)`, `${t}(git reset --hard *)`, `${t}(git add -A)`])]) {
+    if (!deny.includes(rule)) report(file, `règle deny manquante : ${rule}`);
+  }
+  for (const t of ['Bash', 'PowerShell']) if (!ask.includes(`${t}(git push *)`)) report(file, `règle ask manquante : ${t}(git push *)`);
   if (read('claude/CLAUDE.md').split('\n').length > 40) report('claude/CLAUDE.md', 'doit rester sous 40 lignes');
   return { problems, count: files.length, terms: terms.length };
 }

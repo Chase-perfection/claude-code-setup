@@ -8,9 +8,6 @@
 param(
     [switch]$DryRun,
     [switch]$Yes,
-    [string[]]$With,
-    [string[]]$Without,
-    [switch]$List,
     [switch]$Uninstall,
     [switch]$Restore,
     [string]$Backup,
@@ -34,9 +31,6 @@ if ([int]($version.TrimStart('v').Split('.')[0]) -lt 20) {
 $options = @((Join-Path $PSScriptRoot 'scripts\setup.mjs'))
 if ($DryRun)      { $options += '--dry-run' }
 if ($Yes)         { $options += '--yes' }
-if ($With)        { $options += "--with=$($With -join ',')" }
-if ($Without)     { $options += "--without=$($Without -join ',')" }
-if ($List)        { $options += '--list' }
 if ($Uninstall)   { $options += '--uninstall' }
 if ($Restore -or $Backup) { $options += "--restore=$Backup" }
 if ($ListBackups) { $options += '--list-backups' }

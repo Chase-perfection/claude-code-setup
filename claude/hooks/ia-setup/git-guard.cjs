@@ -1,12 +1,13 @@
 // Hook PreToolUse pour Bash et PowerShell.
-// Bloque trois habitudes git qui font perdre ou fuiter du travail : l'envoi forcé,
-// `git reset --hard` et l'ajout global. Les règles deny de settings.json couvrent
-// l'écriture habituelle ; ce script couvre les autres, comme `git -C dir push -uf`
-// ou `git push origin +main`.
+// Refuse trois habitudes git qui font perdre ou fuiter du travail : l'envoi forcé,
+// `git reset --hard` et l'ajout global. Demande votre accord avant un push et avant les
+// commandes qui effacent du travail (clean, restore, checkout de fichiers, stash drop,
+// branch -D). Les règles de settings.json couvrent l'écriture habituelle ; ce script
+// couvre les autres, comme `git -C dir push -uf` ou `git push origin +main`.
 //
-// C'est un garde-fou, pas une barrière de sécurité : un script peut encore appeler git.
-// En cas d'entrée inattendue ou d'erreur, il n'affiche rien et rend 0 : les
-// autorisations habituelles de Claude Code décident alors.
+// C'est un garde-fou, pas une barrière de sécurité : `bash -c "..."` ou un script peuvent
+// encore appeler git. En cas d'entrée inattendue ou d'erreur, il n'affiche rien et rend 0 :
+// les autorisations habituelles de Claude Code décident alors.
 'use strict';
 
 // Retire les heredocs et les here-strings PowerShell : c'est du texte, pas des commandes.
@@ -67,6 +68,8 @@ function splitCommands(src, powershell) {
 
 const PREFIXES = new Set(['sudo', 'command', 'builtin', 'exec', 'env', 'time', 'nohup', 'nice',
   'timeout', 'xargs', 'rtk', 'then', 'do', 'else', 'if', 'while', '!']);
+// Options de ces préfixes suivies d'une valeur, comme `sudo -u nom git ...`.
+const PREFIX_WITH_VALUE = new Set(['-u', '-g', '-n', '-k', '-s', '-I', '-P', '-L', '-d', '-C']);
 const GLOBAL_WITH_VALUE = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--exec-path', '--config-env']);
 
 // Rend { sub, args } si les mots forment un appel à git, sinon null.
@@ -78,8 +81,8 @@ function parseGit(words) {
     if (/^(.*[\\/])?git(\.exe)?$/i.test(w)) break;
     if (PREFIXES.has(w)) { prefixed = true; continue; }
     if (/^\w+=/.test(w)) continue;
-    // Options et durées d'un préfixe, comme `timeout -k 5 30s git ...`.
-    if (prefixed && /^(-.*|\d+[smhd]?)$/.test(w)) continue;
+    // Options, valeurs et durées d'un préfixe, comme `timeout -k 5 30s git ...`.
+    if (prefixed && (/^(-.*|\d+[smhd]?)$/.test(w) || PREFIX_WITH_VALUE.has(words[i - 1]))) continue;
     return null;
   }
   for (i++; i < words.length && words[i].startsWith('-'); i++) {
@@ -88,36 +91,77 @@ function parseGit(words) {
   return i < words.length ? { sub: words[i], args: words.slice(i + 1) } : null;
 }
 
-function reasonFor({ sub, args }) {
+// Un chemin qui désigne tout un dossier d'un coup : `.`, `..`, `:/`, `*`, etc.
+const isBroad = (a) => /^([.\\/]+|:\/?|:\(top\)|(\.[\\/])?\*)$/.test(a);
+
+const deny = (reason) => ({ decision: 'deny', reason });
+const ask = (reason) => ({ decision: 'ask', reason });
+
+// Rend { decision, reason } pour un appel à git risqué, sinon null.
+function judge({ sub, args }) {
   const stop = args.indexOf('--');
   const options = stop === -1 ? args : args.slice(0, stop);
   const short = (letter) => options.some((a) => /^-[A-Za-z]+$/.test(a) && a.includes(letter));
+  // git accepte le début d'une option longue : `--har` vaut `--hard`.
+  const long = (name, shortest) => options.some((a) => a.length >= shortest.length && name.startsWith(a));
 
-  if (sub === 'push') {
-    const forced = options.includes('--force') || options.includes('--mirror')
-      || options.some((a) => /^-[A-Za-z]+$/.test(a) && !a.startsWith('-o') && a.includes('f'))
-      || args.some((a) => /^\+./.test(a));
-    if (forced) return "Un envoi forcé peut effacer les commits d'autres personnes. Fais un push normal, ou demande à l'utilisateur de lancer la commande lui-même (--force-with-lease est la forme la plus sûre).";
+  switch (sub) {
+    case 'push': {
+      const forced = long('--force', '--f') || long('--mirror', '--m')
+        || options.some((a) => /^-[A-Za-z]+$/.test(a) && !a.startsWith('-o') && a.includes('f'))
+        || args.some((a) => /^\+./.test(a));
+      if (forced) return deny("Un envoi forcé peut effacer les commits d'autres personnes. Fais un push normal, ou demande à l'utilisateur de lancer la commande lui-même (--force-with-lease est la forme la plus sûre).");
+      return ask("Ce push envoie des commits sur le dépôt distant, où d'autres peuvent les voir.");
+    }
+    case 'reset':
+      if (long('--hard', '--h')) return deny("git reset --hard efface le travail qui n'est pas dans un commit. Utilise git stash pour garder ce travail ou git revert pour annuler un commit, ou demande à l'utilisateur de lancer la commande lui-même.");
+      return null;
+    case 'add':
+    case 'stage': {
+      if (short('n') || long('--dry-run', '--d')) return null;
+      const all = short('A') || long('--all', '--a') || long('--no-ignore-removal', '--no-');
+      const paths = [...options.filter((a) => !a.startsWith('-')), ...(stop === -1 ? [] : args.slice(stop + 1))];
+      // `git add -A src/app` reste limité à un dossier : il est permis.
+      if (paths.some(isBroad) || (all && !paths.length)) return deny('Un ajout global peut inclure des secrets et des fichiers sans rapport. Lance git status, puis ajoute par leur nom les fichiers voulus.');
+      return null;
+    }
+    case 'clean':
+      if (short('n') || long('--dry-run', '--d')) return null;
+      return ask('git clean supprime définitivement les fichiers que git ne suit pas.');
+    case 'restore':
+      if ((short('S') || long('--staged', '--st')) && !short('W') && !long('--worktree', '--w')) return null;
+      return ask("git restore efface les changements de ces fichiers qui ne sont pas dans un commit.");
+    case 'checkout':
+      if (short('f') || long('--force', '--f') || args.some(isBroad) || (stop !== -1 && stop < args.length - 1)) {
+        return ask("Ce git checkout efface les changements qui ne sont pas dans un commit.");
+      }
+      return null;
+    case 'switch':
+      if (short('f') || long('--force', '--f') || long('--discard-changes', '--di')) return ask("Ce git switch efface les changements qui ne sont pas dans un commit.");
+      return null;
+    case 'stash':
+      if (args[0] === 'drop' || args[0] === 'clear') return ask('Cette commande supprime du travail mis de côté.');
+      return null;
+    case 'branch':
+      if (short('D') || ((short('d') || long('--delete', '--d')) && (short('f') || long('--force', '--f')))) {
+        return ask("Cette commande supprime une branche même si ses commits n'ont été fusionnés nulle part.");
+      }
+      return null;
+    default:
+      return null;
   }
-  if (sub === 'reset' && options.includes('--hard')) {
-    return "git reset --hard efface le travail qui n'est pas dans un commit. Utilise git stash, git restore <fichier> ou git revert, ou demande à l'utilisateur de lancer la commande lui-même.";
-  }
-  if (sub === 'add') {
-    if (short('n') || options.includes('--dry-run')) return null;
-    const everything = short('A') || options.includes('--all') || options.includes('--no-ignore-removal')
-      || args.some((a) => ['.', './', '.\\', ':/', '*'].includes(a));
-    if (everything) return "Un ajout global peut inclure des secrets et des fichiers sans rapport. Lance git status, puis ajoute par leur nom les fichiers voulus.";
-  }
-  return null;
 }
 
+// Un refus l'emporte sur une demande d'accord.
 function check(command, powershell) {
+  let result = null;
   for (const words of splitCommands(stripText(command, powershell), powershell)) {
     const git = parseGit(words);
-    const reason = git && reasonFor(git);
-    if (reason) return reason;
+    const found = git && judge(git);
+    if (found?.decision === 'deny') return found;
+    result = result ?? found;
   }
-  return null;
+  return result;
 }
 
 let raw = '';
@@ -127,13 +171,13 @@ process.stdin.on('end', () => {
     const { tool_name: tool, tool_input: input } = JSON.parse(raw);
     if (tool !== 'Bash' && tool !== 'PowerShell') return;
     if (typeof input?.command !== 'string') return;
-    const reason = check(input.command, tool === 'PowerShell');
-    if (!reason) return;
+    const result = check(input.command, tool === 'PowerShell');
+    if (!result) return;
     process.stdout.write(JSON.stringify({
       hookSpecificOutput: {
         hookEventName: 'PreToolUse',
-        permissionDecision: 'deny',
-        permissionDecisionReason: reason,
+        permissionDecision: result.decision,
+        permissionDecisionReason: result.reason,
       },
     }));
   } catch { /* en cas d'erreur, ne rien bloquer */ }

@@ -85,7 +85,7 @@ describe('setup', { concurrency: 4 }, () => {
 
   test('relancer ne change rien', async () => {
     const dir = home(MINE);
-    await ok(dir, '--with', 'rtk');
+    await ok(dir);
     const first = snapshot(dir);
     assert.match(await ok(dir), /déjà à jour/);
     assert.deepEqual(snapshot(dir), first);
@@ -95,7 +95,7 @@ describe('setup', { concurrency: 4 }, () => {
   test("restaurer rend les fichiers à l'octet près", async () => {
     const dir = home(MINE);
     await ok(dir);
-    await ok(dir, '--with', 'rtk,compact-subagent');
+    fs.appendFileSync(path.join(dir, 'CLAUDE.md'), 'Added later.');
     await ok(dir, '--restore');
     assert.deepEqual(snapshot(dir), MINE);
     assert.match(await ok(dir), /Terminé/); // et on peut réinstaller
@@ -116,16 +116,42 @@ describe('setup', { concurrency: 4 }, () => {
     assert.deepEqual(Object.keys(snapshot(dir)), Object.keys(MINE).sort());
   });
 
-  test('les packs sont désactivés par défaut, retenus et retirables', async () => {
+  const editSettings = (dir, change) => {
+    const s = json(dir);
+    change(s);
+    fs.writeFileSync(path.join(dir, 'settings.json'), JSON.stringify(s, null, 2));
+  };
+
+  test('un hook modifié est gardé sans doublon, puis retiré à la désinstallation', async () => {
     const dir = home();
     await ok(dir);
-    assert.ok(!('hooks/ia-setup/rtk-rewrite.cjs' in snapshot(dir)));
-    await ok(dir, '--with', 'rtk');
-    assert.match(await ok(dir), /déjà à jour/);
-    assert.equal(json(dir).hooks.PreToolUse.length, 2);
-    await ok(dir, '--without', 'rtk');
+    const extra = { type: 'command', command: 'echo mine' };
+    editSettings(dir, (s) => {
+      Object.assign(s.hooks.PreToolUse[0].hooks[0], { timeout: 30, onFailure: 'block' });
+      s.hooks.PreToolUse[0].hooks.push(extra);
+    });
+    await ok(dir);
     assert.equal(json(dir).hooks.PreToolUse.length, 1);
-    assert.ok(!('hooks/ia-setup/rtk-rewrite.cjs' in snapshot(dir)));
+    assert.equal(json(dir).hooks.PreToolUse[0].hooks[0].timeout, 30);
+    await ok(dir, '--uninstall');
+    assert.deepEqual(json(dir), { hooks: { PreToolUse: [{ matcher: 'Bash|PowerShell', hooks: [extra] }] } });
+    assert.deepEqual(Object.keys(snapshot(dir)), ['settings.json']);
+  });
+
+  test('ne remet pas une règle que vous avez retirée', async () => {
+    const dir = home();
+    const rule = 'Bash(git push *)';
+    await ok(dir);
+    editSettings(dir, (s) => { s.permissions.ask = s.permissions.ask.filter((r) => r !== rule); });
+    for (let i = 0; i < 2; i++) {
+      assert.match(await ok(dir), /ne sont pas remis : Bash\(git push \*\)/);
+      assert.ok(!json(dir).permissions.ask.includes(rule));
+    }
+    fs.rmSync(path.join(dir, 'settings.json'));
+    await ok(dir);
+    assert.ok(json(dir).permissions.ask.includes(rule));
+    await ok(dir, '--uninstall');
+    assert.deepEqual(snapshot(dir), {});
   });
 
   test("n'écrase jamais un fichier écrit ou modifié par l'utilisateur", async () => {
@@ -173,9 +199,10 @@ describe('setup', { concurrency: 4 }, () => {
     assert.ok(!fs.existsSync(path.join(dir, 'ia-setup')));
   });
 
-  test('explique les packs inconnus et les guides', async () => {
-    assert.match((await setup(home(), '--with', 'nope')).out, /pack inconnu/);
-    assert.match((await setup(home(), '--with', 'ruflo')).out, /est un guide/);
+  test('explique une option inconnue', async () => {
+    const r = await setup(home(), '--nope');
+    assert.equal(r.code, 1);
+    assert.match(r.out, /option inconnue[\s\S]*Utilisation/);
   });
 
   test('écrit à travers un lien symbolique', { skip: process.platform === 'win32' }, async () => {
@@ -198,11 +225,12 @@ describe('setup', { concurrency: 4 }, () => {
   };
   const YES = ['-Yes', '--yes'];
 
-  test('lanceur : installe des packs', async () => {
+  test('lanceur : simule, puis installe', async () => {
     const dir = home(MINE);
-    await launch(dir, YES, [['-With', 'rtk,compact-subagent'], ['--with', 'rtk,compact-subagent']]);
-    assert.ok('agents/general-purpose.md' in snapshot(dir));
-    assert.ok('hooks/ia-setup/rtk-rewrite.cjs' in snapshot(dir));
+    assert.match(await launch(dir, ['-DryRun', '--dry-run']), /Simulation/);
+    assert.deepEqual(snapshot(dir), MINE);
+    await launch(dir, YES);
+    assert.ok('hooks/ia-setup/git-guard.cjs' in snapshot(dir));
   });
   test('lanceur : restaure', async () => {
     const dir = home(MINE);
@@ -217,5 +245,5 @@ describe('setup', { concurrency: 4 }, () => {
     assert.deepEqual(json(dir), JSON.parse(MINE['settings.json']));
     assert.deepEqual(Object.keys(snapshot(dir)), Object.keys(MINE).sort());
   });
-  test('lanceur : liste les packs', async () => assert.match(await launch(home(), ['-List', '--list']), /compact-subagent/));
+  test('lanceur : affiche les sauvegardes', async () => assert.match(await launch(home(), ['-ListBackups', '--list-backups']), /Aucune sauvegarde/));
 });

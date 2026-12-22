@@ -17,14 +17,11 @@ const BLOCK_END = '<!-- ia-setup:end -->';
 const BLOCK = /<!-- ia-setup:start[^\n]*-->[\s\S]*?<!-- ia-setup:end -->/;
 
 const HELP = `Utilisation : install.sh [options]
-Sous Windows : install.ps1, avec les options écrites -DryRun, -Yes, -With, etc.
+Sous Windows : install.ps1, avec les options écrites -DryRun, -Yes, etc.
 
   (sans option)        installe ou met à jour, après avoir montré les changements et demandé votre accord
   --dry-run            montre les changements prévus sans rien modifier
   --yes                ne demande pas de confirmation
-  --with a,b           installe aussi ces packs optionnels (le choix est retenu)
-  --without a,b        retire ces packs optionnels
-  --list               affiche les packs optionnels
   --uninstall          retire ce que cette configuration a ajouté et garde tout le reste
   --restore [NOM]      remet les fichiers exactement comme dans une sauvegarde
                        (par défaut : l'état d'avant l'installation)
@@ -57,30 +54,16 @@ const walk = (dir, base = dir) => (fs.existsSync(dir) ? fs.readdirSync(dir, { wi
 
 // ---------- ce que ce dépôt fournit ----------
 
-// Un pack installable contient un dossier files/ ou un settings.json ; les autres sont des guides.
-function listPacks() {
-  return fs.readdirSync(path.join(REPO, 'optional')).sort().map((name) => {
-    const dir = path.join(REPO, 'optional', name);
-    const installable = fs.existsSync(path.join(dir, 'files')) || fs.existsSync(path.join(dir, 'settings.json'));
-    return { name, dir, installable };
-  });
-}
-
-function loadPayload(packNames, target) {
+function loadPayload(target) {
   const core = path.join(REPO, 'claude');
   const files = new Map(walk(core).filter((f) => f !== 'CLAUDE.md' && f !== 'settings.json')
     .map((f) => [f, path.join(core, f)]));
-  const settings = [path.join(core, 'settings.json')];
-  for (const pack of listPacks().filter((p) => packNames.includes(p.name))) {
-    for (const f of walk(path.join(pack.dir, 'files'))) files.set(f, path.join(pack.dir, 'files', f));
-    if (fs.existsSync(path.join(pack.dir, 'settings.json'))) settings.push(path.join(pack.dir, 'settings.json'));
-  }
   const folder = target.split(path.sep).join('/');
   return {
     files,
     memory: fs.readFileSync(path.join(core, 'CLAUDE.md'), 'utf8').replace(/\r\n/g, '\n').trim(),
-    items: settings.flatMap((file) => toItems(
-      JSON.parse(fs.readFileSync(file, 'utf8'), (k, v) => (typeof v === 'string' ? v.replaceAll('{{CLAUDE_DIR}}', folder) : v)))),
+    items: toItems(JSON.parse(fs.readFileSync(path.join(core, 'settings.json'), 'utf8'),
+      (k, v) => (typeof v === 'string' ? v.replaceAll('{{CLAUDE_DIR}}', folder) : v))),
   };
 }
 
@@ -146,13 +129,36 @@ function pruneCreated(settings, created) {
   });
 }
 
-function mergeSettings(settings, items, previous) {
+// Nos scripts de hook appelés par un hook, même si l'utilisateur a changé ses réglages.
+const scriptsOf = (hook) => [hook?.command, ...(Array.isArray(hook?.args) ? hook.args : [])]
+  .filter((v) => typeof v === 'string')
+  .flatMap((v) => [...v.replaceAll('\\', '/').matchAll(/hooks\/ia-setup\/[\w.-]+/g)].map((m) => m[0]));
+const hooksOf = (group) => (Array.isArray(group?.hooks) ? group.hooks : []);
+
+// Retire les appels aux scripts que nous supprimons, sans toucher aux autres hooks du groupe.
+function removeHookCalls(settings, scripts) {
+  const removed = [];
+  for (const [event, groups] of Object.entries(isObject(settings.hooks) ? settings.hooks : {})) {
+    if (!Array.isArray(groups)) continue;
+    for (const group of [...groups]) {
+      const ours = hooksOf(group).filter((h) => scriptsOf(h).some((s) => scripts.includes(s)));
+      if (!ours.length) continue;
+      group.hooks = group.hooks.filter((h) => !ours.includes(h));
+      if (!group.hooks.length) groups.splice(groups.indexOf(group), 1);
+      removed.push({ path: ['hooks', event], list: true, value: { ...group, hooks: ours } });
+    }
+  }
+  return removed;
+}
+
+function mergeSettings(settings, items, previous, deadScripts) {
   const stale = previous.items.filter((old) => !items.some((i) => same(i, old)));
-  const removed = removeItems(settings, stale);
+  const removed = [...removeItems(settings, stale), ...removeHookCalls(settings, deadScripts)];
   const created = [...previous.created];
   const owned = [];
   const added = [];
   const kept = [];
+  const declined = [];
   for (const item of items) {
     const parent = parentOf(settings, item, created);
     const wasOurs = previous.items.some((old) => same(old, item));
@@ -162,11 +168,18 @@ function mergeSettings(settings, items, previous) {
       else if (!item.list && !same(parent[key], item.value)) kept.push(item);
       continue;
     }
+    const scripts = item.path[0] === 'hooks' ? hooksOf(item.value).flatMap(scriptsOf) : [];
+    if (scripts.length && parent.some((g) => hooksOf(g).flatMap(scriptsOf).some((s) => scripts.includes(s)))) {
+      kept.push(item);
+      continue;
+    }
+    // Installé par nous, puis retiré par l'utilisateur : son choix est respecté.
+    if (wasOurs || (previous.declined ?? []).some((old) => same(old, item))) { declined.push(item); continue; }
     if (item.list) parent.push(item.value); else parent[key] = item.value;
     owned.push(item);
     added.push(item);
   }
-  return { added, removed, kept, state: { items: owned, created: pruneCreated(settings, created) } };
+  return { added, removed, kept, declined, state: { items: owned, declined, created: pruneCreated(settings, created) } };
 }
 
 // Écrit le JSON comme le fichier d'origine : indentation, fins de ligne, dernier retour.
@@ -207,7 +220,7 @@ function dropBlock(original, gap) {
 
 // ---------- changements prévus ----------
 
-const EMPTY = { version: 1, packs: [], files: {}, settings: { items: [], created: [] }, gap: '' };
+const EMPTY = { version: 1, files: {}, settings: { items: [], created: [] }, gap: '' };
 
 function loadState(target) {
   const raw = readIf(path.join(target, 'ia-setup', 'state.json'));
@@ -215,18 +228,21 @@ function loadState(target) {
 }
 
 // Un plan liste les écritures ({ rel, data }, data null = supprimer) et les messages à afficher.
-function planInstall(target, packs, uninstall) {
+function planInstall(target, uninstall) {
   const previous = loadState(target) ?? EMPTY;
-  const payload = uninstall ? { files: new Map(), memory: null, items: [] } : loadPayload(packs, target);
+  const payload = uninstall ? { files: new Map(), memory: null, items: [] } : loadPayload(target);
   const writes = [];
   const lines = [];
   const warnings = [];
-  const state = { version: 1, packs, files: {}, settings: null, gap: previous.gap };
+  const state = { version: 1, files: {}, settings: null, gap: previous.gap };
 
   const settingsRaw = readIf(path.join(target, 'settings.json'))?.toString('utf8') ?? null;
   const settings = settingsRaw?.trim() ? parseJson(settingsRaw, 'settings.json') : {};
   if (!isObject(settings)) fail("settings.json n'est pas un objet JSON. Corrigez-le d'abord ; rien n'a été modifié.");
-  const merged = mergeSettings(settings, payload.items, previous.settings);
+  const merged = mergeSettings(settings, payload.items,
+    // Sans settings.json, il n'y a pas de choix à respecter : tout est remis.
+    settingsRaw === null ? EMPTY.settings : previous.settings,
+    Object.keys(previous.files).filter((rel) => !payload.files.has(rel)));
   state.settings = merged.state;
   state.ownsSettings = settingsRaw === null ? true : Boolean(previous.ownsSettings);
   if (merged.added.length || merged.removed.length) {
@@ -238,6 +254,7 @@ function planInstall(target, packs, uninstall) {
     }
   }
   for (const item of merged.kept) warnings.push(`settings.json : votre valeur de ${item.path.join('.')} est conservée.`);
+  if (merged.declined.length) warnings.push(`settings.json : vous avez retiré ces éléments, ils ne sont pas remis : ${merged.declined.map((i) => (typeof i.value === 'string' ? i.value : describeHook(i.value))).join(', ')}. Pour les remettre, désinstallez puis réinstallez.`);
 
   const memoryRaw = readIf(path.join(target, 'CLAUDE.md'))?.toString('utf8') ?? null;
   checkMarkers(memoryRaw ?? '');
@@ -367,8 +384,6 @@ async function confirm(question) {
   return /^(y|yes|o|oui)$/i.test(answer.trim());
 }
 
-const names = (list) => (list ?? []).flatMap((v) => v.split(',')).map((v) => v.trim()).filter(Boolean);
-
 async function main(argv) {
   // --restore peut être seul : lui donner une valeur vide.
   const args = argv.flatMap((a, i) => (a === '--restore' && (!argv[i + 1] || argv[i + 1].startsWith('--')) ? ['--restore='] : [a]));
@@ -376,39 +391,22 @@ async function main(argv) {
   try {
     ({ values: o } = parseArgs({ args, options: {
       'dry-run': { type: 'boolean' }, yes: { type: 'boolean', short: 'y' }, help: { type: 'boolean', short: 'h' },
-      with: { type: 'string', multiple: true }, without: { type: 'string', multiple: true },
-      list: { type: 'boolean' }, 'list-backups': { type: 'boolean' },
+      'list-backups': { type: 'boolean' },
       uninstall: { type: 'boolean' }, restore: { type: 'string' }, target: { type: 'string' },
     } }));
   } catch (e) { fail(`option inconnue ou mal écrite (${e.message})\n\n${HELP}`); }
   if (o.help) return console.log(HELP);
 
-  const packs = listPacks();
-  if (o.list) {
-    for (const p of packs) console.log(`${p.name.padEnd(18)} ${p.installable ? `--with ${p.name}` : 'guide à lire'}   optional/${p.name}/README.md`);
-    return;
-  }
   const target = path.resolve(o.target || process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'));
   if (o['list-backups']) return console.log(listBackups(target).join('\n') || 'Aucune sauvegarde pour le moment.');
   if (o.uninstall && o.restore !== undefined) fail('choisissez --uninstall ou --restore, pas les deux.');
-
-  const installable = packs.filter((p) => p.installable).map((p) => p.name);
-  for (const name of [...names(o.with), ...names(o.without)]) {
-    if (!installable.includes(name)) {
-      fail(packs.some((p) => p.name === name)
-        ? `« ${name} » est un guide, il ne s'installe pas. Lisez optional/${name}/README.md.`
-        : `pack inconnu : « ${name} ». Disponibles : ${installable.join(', ')}`);
-    }
-  }
 
   let plan;
   if (o.restore !== undefined) plan = planRestore(target, o.restore);
   else {
     const previous = loadState(target);
     if (o.uninstall && !previous) return console.log(`Rien à désinstaller dans ${target}.`);
-    const chosen = new Set([...(previous?.packs ?? []).filter((p) => installable.includes(p)), ...names(o.with)]);
-    for (const name of names(o.without)) chosen.delete(name);
-    plan = planInstall(target, o.uninstall ? [] : [...chosen].sort(), Boolean(o.uninstall));
+    plan = planInstall(target, Boolean(o.uninstall));
   }
 
   console.log(`Dossier de configuration : ${target}\n`);
@@ -417,6 +415,7 @@ async function main(argv) {
   const stateFile = path.join(target, 'ia-setup', 'state.json');
   if (!plan.writes.length) {
     if (o.uninstall && !o['dry-run']) fs.rmSync(stateFile, { force: true });
+    else if (plan.state && !o['dry-run'] && fs.existsSync(stateFile)) writeFile(target, 'ia-setup/state.json', `${JSON.stringify(plan.state, null, 2)}\n`);
     return console.log('Tout est déjà à jour. Rien à modifier.');
   }
   if (o['dry-run']) return console.log("\nSimulation : rien n'a été modifié.");
