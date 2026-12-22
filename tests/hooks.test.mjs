@@ -34,9 +34,12 @@ const blocked = [
   'sudo /usr/bin/git push -f', 'echo $(git push -f)', 'rtk git push --force', 'git push \\\n  --force',
   'git reset --hard', 'git reset --hard HEAD~1', 'git reset HEAD~1 --hard',
   'git reset --har', 
-  'sudo -u bob git push -f', 'git push && git push -f',
+  'sudo -u bob git push -f', 'git -C . reset HEAD@{1} --hard', 'echo "$(git -C app push --force)"', 'echo "a << b"\ngit push -f',
+  'echo $((1 << n))\ngit push -f', '{ git push -f; }', 'git commit -m "$(cat <<\'EOF\'\ntexte\nEOF\n)" && git push -f',
+  'git push && git push -f',
 ];
 const asked = [
+  'git checkout stash@{0} -- package.txt', 'git checkout HEAD@{1} -- package.txt', 'git stash drop stash@{0}',
   'git add -A', 'git add --all', 'git add .', 'git add ./', 'git add -Av', 'git add -- .', 'git add "."', 'git add --al',
   'git stage .', 'git add ..', 'git add -A ../', 'if true; then git add .; fi', 'git add -f .env', 'git add --force .env',
   'git checkout package.txt', 'git checkout HEAD~1 src/', 'git -C src checkout a.js', 'git reset --merge', 'git worktree remove -f x',
@@ -52,7 +55,8 @@ const allowed = [
   'git branch -d x', 'git clean -n', 'git restore --staged a.js', 'git restore -S .', 'git checkout main', 'git checkout -b x', 'git checkout -b src',
   'git checkout src-2', 'git worktree remove x',
   'git switch -c x', 'git stash', 'git stash pop', 'git commit -m "explain git push --force"', "echo 'git reset --hard'",
-  'grep -r "git add ." docs', "git commit -F - <<'EOF'\ngit push --force\nEOF", '# git push --force', 'npm test', '', 'git',
+  'grep -r "git add ." docs', "git commit -F - <<'EOF'\ngit push --force\nEOF", '# git push --force', 'git show HEAD@{1}',
+  'git commit -m "$(cat <<\'EOF\'\ngit push --force (non)\nEOF\n)"', 'npm test', '', 'git',
 ];
 
 describe('git-guard', { concurrency: 8 }, () => {
@@ -72,14 +76,20 @@ describe('git-guard', { concurrency: 8 }, () => {
     test(`laisse passer : ${JSON.stringify(c)}`, async () => assert.deepEqual(await run(guard, call(c)), { code: 0, out: '', err: '' }));
   }
   test('syntaxe PowerShell', async () => {
-    for (const c of ['git push --force', '& git.exe reset --hard', 'cd C:\\x; git push -f', 'git push `\n -f']) {
+    for (const c of ['git push --force', '& git.exe reset --hard', 'cd C:\\x; git push -f', 'git push `\n -f', 'if ($x) {git push -f}', 'git stash drop stash@{0}; git push -f']) {
       assert.match((await run(guard, call(c, 'PowerShell'))).out, /"deny"/, c);
     }
     assert.equal((await run(guard, call("git commit -m @'\ngit push --force\n'@", 'PowerShell'))).out, '');
   });
   test('ne bloque rien si les données reçues sont invalides', async () => {
-    for (const bad of ['', 'not json', 'null', '{}', { tool_name: 'Bash' }, { tool_name: 'Bash', tool_input: { command: 5 } }, { tool_name: 'Read', tool_input: { command: 'git push -f' } }]) {
-      assert.deepEqual(await run(guard, bad), { code: 0, out: '', err: '' });
+    for (const other of ['{}', { tool_name: 'Bash' }, { tool_name: 'Bash', tool_input: { command: 5 } }, { tool_name: 'Read', tool_input: { command: 'git push -f' } }]) {
+      assert.deepEqual(await run(guard, other), { code: 0, out: '', err: '' });
+    }
+    // Une vraie panne est signalée par un code 1, que Claude Code ne prend pas pour un refus.
+    for (const bad of ['', 'not json', 'null']) {
+      const r = await run(guard, bad);
+      assert.deepEqual([r.code, r.out], [1, '']);
+      assert.match(r.err, /^git-guard : /);
     }
   });
 });

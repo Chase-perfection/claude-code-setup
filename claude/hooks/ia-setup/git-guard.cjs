@@ -6,30 +6,44 @@
 // `git push origin +main`.
 //
 // C'est un garde-fou, pas une barrière de sécurité : `bash -c "..."` ou un script peuvent
-// encore appeler git. En cas d'entrée inattendue ou d'erreur, il n'affiche rien et rend 0 :
-// les autorisations habituelles de Claude Code décident alors.
+// encore appeler git. S'il tombe en panne, Claude Code le signale et exécute la commande selon
+// ses autorisations habituelles, sauf si vous ajoutez "onFailure": "block" à ce hook.
 'use strict';
 
 const fs = require('node:fs');
 const path = require('node:path');
 
 // Retire les heredocs et les here-strings PowerShell : c'est du texte, pas des commandes.
+const closes = (line, end) => (end.tabs ? line.replace(/^\t+/, '') : line) === end.word;
 function stripText(src, powershell) {
   if (powershell) return src.replace(/@(['"])[ \t]*\r?\n[\s\S]*?\r?\n\1@/g, "''");
   const out = [];
   const ends = [];
-  for (const line of src.split(/\r?\n/)) {
+  const lines = src.split(/\r?\n/);
+  for (const [n, line] of lines.entries()) {
     if (ends.length) {
       const end = ends[0];
-      if ((end.tabs ? line.replace(/^\t+/, '') : line) === end.word) ends.shift();
+      if (closes(line, end)) ends.shift();
       continue;
     }
     out.push(line);
     for (const m of line.matchAll(/(?<!<)<<(-?)[ \t]*(['"]?)([A-Za-z_]\w*)\2/g)) {
-      ends.push({ tabs: m[1] === '-', word: m[3] });
+      // Sans ligne de fin, ce `<<` est du texte ou un calcul, pas un heredoc.
+      const end = { tabs: m[1] === '-', word: m[3] };
+      if (lines.slice(n + 1).some((l) => closes(l, end))) ends.push(end);
     }
   }
   return out.join('\n');
+}
+
+// Rend la position de la parenthèse qui ferme celle ouverte en `start`, ou la fin du texte.
+function closingParen(src, start) {
+  let depth = 0;
+  for (let i = start; i < src.length; i++) {
+    if (src[i] === '(') depth++;
+    else if (src[i] === ')' && --depth === 0) return i;
+  }
+  return src.length;
 }
 
 // Découpe une ligne en commandes simples, chacune étant une liste de mots sans guillemets.
@@ -39,6 +53,7 @@ function splitCommands(src, powershell) {
   let words = [];
   let word = null;
   let quote = '';
+  let braces = 0; // accolades qui font partie d'un mot, comme dans stash@{0}
   const endWord = () => { if (word !== null) words.push(word); word = null; };
   const endCommand = () => { endWord(); if (words.length) commands.push(words); words = []; };
 
@@ -47,6 +62,12 @@ function splitCommands(src, powershell) {
     if (quote) {
       if (c === quote) quote = '';
       else if (c === escape && quote === '"' && i + 1 < src.length) word += src[++i];
+      else if (c === '$' && src[i + 1] === '(' && quote === '"') {
+        // Une commande entre guillemets, "$(...)", est bien exécutée.
+        const end = closingParen(src, i + 1);
+        commands.push(...splitCommands(src.slice(i + 2, end), powershell));
+        i = end;
+      }
       else word += c;
     } else if (c === '"' || c === "'") {
       quote = c;
@@ -57,6 +78,12 @@ function splitCommands(src, powershell) {
       else if (next !== '\n') word = (word ?? '') + next;
     } else if (c === '#' && word === null) {
       while (i + 1 < src.length && src[i + 1] !== '\n') i++;
+    } else if (c === '{' && word !== null && (!powershell || word.endsWith('@'))) {
+      braces++;
+      word += c;
+    } else if (c === '}' && braces && word !== null) {
+      braces--;
+      word += c;
     } else if (';|&\n(){}`'.includes(c)) {
       endCommand();
     } else if (/\s/.test(c)) {
@@ -69,6 +96,7 @@ function splitCommands(src, powershell) {
   return commands;
 }
 
+// Mots qui peuvent précéder une commande. rtk est un outil qui raccourcit les sorties.
 const PREFIXES = new Set(['sudo', 'command', 'builtin', 'exec', 'env', 'time', 'nohup', 'nice',
   'timeout', 'xargs', 'rtk', 'then', 'do', 'else', 'if', 'while', '!']);
 // Options de ces préfixes suivies d'une valeur, comme `sudo -u nom git ...`.
@@ -192,5 +220,8 @@ process.stdin.on('end', () => {
         permissionDecisionReason: result.reason,
       },
     }));
-  } catch { /* en cas d'erreur, ne rien bloquer */ }
+  } catch (e) {
+    process.stderr.write(`git-guard : ${e.message}`);
+    process.exitCode = 1;
+  }
 });

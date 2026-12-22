@@ -225,7 +225,9 @@ function dropBlock(original, gap) {
   let before = original.slice(0, at);
   const after = original.slice(at).replace(BLOCK, '').replace(/^\r?\n/, '');
   if (gap && before.endsWith(gap)) before = before.slice(0, -gap.length);
-  return before + after;
+  // Du texte a été écrit après le bloc : ne pas le coller à la dernière ligne d'avant.
+  const eol = before && after && !before.endsWith('\n') ? (original.includes('\r\n') ? '\r\n' : '\n') : '';
+  return before + eol + after;
 }
 
 // ---------- changements prévus ----------
@@ -234,13 +236,16 @@ const EMPTY = { version: 1, files: {}, settings: { items: [], created: [] }, gap
 
 function loadState(target) {
   const raw = readIf(path.join(target, 'ia-setup', 'state.json'));
-  return raw ? parseJson(raw.toString('utf8'), 'ia-setup/state.json') : null;
+  let state = null;
+  try { state = JSON.parse(raw?.toString('utf8') ?? 'null'); } catch { /* abîmé : traité comme absent */ }
+  const valid = isObject(state) && isObject(state.files) && isObject(state.settings)
+    && [state.settings.items, state.settings.created, state.settings.declined ?? []].every(Array.isArray);
+  return valid ? state : null;
 }
 
-// Le fichier d'état a disparu mais la configuration est là : le reconstituer à partir de ce
+// Le fichier d'état a disparu ou est abîmé, mais la configuration est là : le reconstituer à partir de ce
 // qui est identique à notre version, pour que la mise à jour et la désinstallation marchent.
 function rebuildState(target) {
-  if (!BLOCK.test(readText(target, 'CLAUDE.md') ?? '')) return null;
   const raw = readText(target, 'settings.json');
   const settings = raw?.trim() ? parseJson(raw, 'settings.json') : {};
   const { files, items } = loadPayload(target);
@@ -251,6 +256,8 @@ function rebuildState(target) {
   });
   const created = found.flatMap((i) => i.path.slice(0, i.list ? undefined : -1).map((_, n) => i.path.slice(0, n + 1)));
   const known = [...files].filter(([rel, source]) => readIf(path.join(target, rel))?.equals(fs.readFileSync(source)));
+  const block = (readText(target, 'CLAUDE.md') ?? '').match(BLOCK);
+  if (!block && !known.length && !found.some((i) => i.path[0] === 'hooks')) return null;
   return {
     ...EMPTY,
     files: Object.fromEntries(known.map(([rel, source]) => [rel, sha(fs.readFileSync(source))])),
@@ -265,7 +272,7 @@ function planInstall(target, uninstall) {
   const payload = uninstall ? { files: new Map(), memory: null, items: [] } : loadPayload(target);
   const writes = [];
   const lines = [];
-  const warnings = previous.rebuilt ? ["le suivi de l'installation (state.json) avait disparu : il est reconstitué. Ce qui est identique à cette configuration est considéré comme installé par elle."] : [];
+  const warnings = previous.rebuilt ? ["le suivi de l'installation (state.json) est absent ou abîmé : il est reconstitué. Ce qui est identique à cette configuration est considéré comme installé par elle, et les éléments que vous aviez retirés peuvent revenir."] : [];
   const state = { version: 1, files: {}, settings: null, gap: previous.gap };
 
   const settingsRaw = readText(target, 'settings.json');
@@ -293,7 +300,10 @@ function planInstall(target, uninstall) {
   state.ownsMemory = memoryRaw === null ? true : Boolean(previous.ownsMemory);
   let memory = memoryRaw ?? '';
   if (uninstall) memory = dropBlock(memory, previous.gap);
-  else {
+  else if (memoryRaw !== null && previous.block && !BLOCK.test(memory)) {
+    state.block = previous.block;
+    warnings.push("CLAUDE.md : vous avez retiré le bloc ia-setup, il n'est pas remis. Pour le remettre, désinstallez puis réinstallez.");
+  } else {
     const old = memory.match(BLOCK)?.[0].replace(/\r\n/g, '\n');
     if (old && previous.block && sha(old) !== previous.block) {
       warnings.push('CLAUDE.md : vous avez modifié le bloc ia-setup, il est remis à la version officielle. Écrivez vos règles en dehors de ce bloc ; votre version reste dans la sauvegarde.');
@@ -498,6 +508,6 @@ async function main(argv) {
 }
 
 main(process.argv.slice(2)).catch((e) => {
-  console.error(e instanceof SetupError ? `Erreur : ${e.message}` : e);
+  console.error(e instanceof SetupError ? `Erreur : ${e.message}` : `Erreur inattendue : ${e.message}`);
   process.exitCode = 1;
 });

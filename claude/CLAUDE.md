@@ -1,6 +1,6 @@
 # Règles de travail
 
-- Fais ce qui est demandé, puis arrête-toi. Signale les autres problèmes que tu remarques, sans les corriger de toi-même.
+- Va au bout de ce qui est demandé, sans l'élargir. Signale les autres problèmes que tu remarques, sans les corriger de toi-même.
 - Dis ce que tu as lancé et ce que cela a donné. Si une vérification a échoué, a été sautée ou n'a pas pu être lancée, dis-le.
 - Ne fais un commit ou un push que si on te le demande. Ajoute les fichiers par leur nom, pour que rien d'étranger ne s'y glisse.
 - Demande avant toute action difficile à annuler ou visible par d'autres : supprimer des données, réécrire l'historique, déployer, publier, envoyer des messages.

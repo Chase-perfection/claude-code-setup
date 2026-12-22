@@ -112,7 +112,7 @@ describe('setup', { concurrency: 4 }, () => {
     const want = JSON.parse(MINE['settings.json']);
     want.permissions.deny.push('Read(//later)');
     assert.deepEqual(json(dir), want);
-    assert.equal(read(dir, 'CLAUDE.md'), `${MINE['CLAUDE.md']}Added later.\r\n`);
+    assert.equal(read(dir, 'CLAUDE.md'), `${MINE['CLAUDE.md']}\r\nAdded later.\r\n`);
     assert.deepEqual(Object.keys(snapshot(dir)), Object.keys(MINE).sort());
   });
 
@@ -245,6 +245,32 @@ describe('setup', { concurrency: 4 }, () => {
       assert.deepEqual(json(dir), {});
       assert.equal(read(dir, 'CLAUDE.md').trim(), '# Mine');
     }
+  });
+
+  test('un suivi abîmé est reconstitué, même sans le bloc de CLAUDE.md', async () => {
+    for (const bad of ['{}', '[]', '{"files":{}}', 'pas du json', null]) {
+      const dir = home();
+      const state = path.join(dir, 'ia-setup/state.json');
+      await ok(dir);
+      if (bad === null) fs.rmSync(state); else fs.writeFileSync(state, bad);
+      fs.rmSync(path.join(dir, 'CLAUDE.md'));
+      assert.match(await ok(dir, '--uninstall'), /reconstitué/);
+      assert.deepEqual(json(dir), {});
+      assert.deepEqual(Object.keys(snapshot(dir)), ['settings.json']);
+    }
+    assert.match(await ok(home(MINE), '--uninstall'), /Rien à désinstaller/);
+  });
+
+  test('ne remet pas le bloc retiré de CLAUDE.md', async () => {
+    const dir = home();
+    await ok(dir);
+    fs.writeFileSync(path.join(dir, 'CLAUDE.md'), '# A moi\n');
+    for (let i = 0; i < 2; i++) {
+      assert.match(await ok(dir), /vous avez retiré le bloc/);
+      assert.equal(read(dir, 'CLAUDE.md'), '# A moi\n');
+    }
+    await ok(dir, '--uninstall');
+    assert.deepEqual(snapshot(dir), { 'CLAUDE.md': '# A moi\n' });
   });
 
   test('ne remet pas une compétence supprimée et signale un bloc modifié', async () => {

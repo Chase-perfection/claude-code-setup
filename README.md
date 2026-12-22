@@ -64,13 +64,13 @@ git pull --ff-only
 |---|---|---|
 | Règles de travail | un bloc délimité dans `CLAUDE.md` | Huit règles courtes : rester sur la tâche, signaler les tests en échec, demander avant toute action irréversible, etc. |
 | Fichiers secrets | `permissions.deny` dans `settings.json` | Empêche Claude de lire ou modifier directement les fichiers secrets les plus courants : `.env`, clés privées, identifiants SSH, AWS, npm, Docker et autres |
-| Commandes git risquées | `permissions.deny` et `permissions.ask` | L'envoi forcé et `git reset --hard` sont bloqués ; `git push`, `gh pr create`, `git clean` et l'ajout global (`git add .`) demandent votre accord |
+| Commandes git risquées | `permissions.deny` et `permissions.ask` | L'envoi forcé et `git reset --hard` sont bloqués ; `git push`, `git clean`, l'ajout global (`git add .`) et les actions publiques (`gh pr create`, `gh pr merge`, `gh repo create`, `gh repo delete`, `npm publish`) demandent votre accord |
 | Contrôle `git-guard` | `hooks/ia-setup/` | Un script qui repère les commandes git écrites autrement, comme `git -C app push -uf`. Il demande aussi votre accord quand du travail serait effacé : `git restore`, `git checkout fichier`, `git stash drop`, `git branch -D`, etc. |
 | Compétence `publish-check` | `skills/publish-check/` | Contrôle un dépôt, historique compris, avant de le rendre public |
 
 Rien d'autre n'est ajouté : aucune autorisation automatique, aucun choix de modèle, aucune extension, aucun serveur MCP et aucune option payante.
 
-**Et avec le mode auto ?** Claude Code démarre souvent dans [ce mode](https://code.claude.com/docs/en/permission-modes), qui bloque déjà une partie des commandes dangereuses. Les interdictions et les demandes d'accord de cette configuration s'y appliquent aussi : par exemple, `git push` demandera toujours votre accord. Si c'est trop pour vous, voyez [Adapter à vos besoins](#adapter-à-vos-besoins).
+**Et avec le mode auto ?** Claude Code démarre souvent dans [ce mode](https://code.claude.com/docs/en/permission-modes), qui bloque déjà une partie des commandes dangereuses. Les interdictions et les demandes d'accord de cette configuration s'y appliquent aussi : par exemple, `git push` demandera toujours votre accord. Sans personne pour répondre, par exemple avec `claude -p`, une demande d'accord devient un refus. Si c'est trop pour vous, voyez [Adapter à vos besoins](#adapter-à-vos-besoins).
 
 ## Ce que l'installeur fait de vos fichiers
 
@@ -149,19 +149,19 @@ Deux réglages existent pour des cas précis :
 
 - **Vos règles :** écrivez-les dans `~/.claude/CLAUDE.md`, en dehors du bloc délimité. Restez bref, car ce fichier est relu à chaque session.
 - **Claude en français :** ajoutez `"language": "french"` dans `~/.claude/settings.json`. Les autres réglages sont dans la [documentation officielle](https://code.claude.com/docs/en/settings).
-- **Une règle vous gêne :** retirez-la de `~/.claude/settings.json`. Les mises à jour respecteront ce choix, comme la suppression de la compétence. Pour une commande git, retirez aussi le hook `git-guard` du même fichier, ou modifiez `~/.claude/hooks/ia-setup/git-guard.cjs` : l'installeur gardera votre version, sans plus la mettre à jour.
+- **Une règle vous gêne :** retirez-la de `~/.claude/settings.json`. Les mises à jour respecteront ce choix, comme la suppression de la compétence ou du bloc de `CLAUDE.md`. Pour une commande git, retirez aussi le hook `git-guard` du même fichier, ou modifiez `~/.claude/hooks/ia-setup/git-guard.cjs` : l'installeur gardera votre version, sans plus la mettre à jour.
 - **Une commande bloquée, pour une seule fois :** lancez-la vous-même dans votre terminal.
 
 ## Limites
 
 Ces règles évitent les accidents, mais ne sont pas une barrière de sécurité.
 
-- **Secrets :** une recherche dans tout un dossier, comme `grep -r CLE .`, ou un script lancé par Claude peut encore afficher le contenu d'un `.env`. Seuls les noms de fichiers courants sont couverts.
-- **Git :** `git-guard` ne voit pas les commandes cachées dans une autre, comme `bash -c "git push --force"`, ni celles d'un script ou d'un alias git.
-- **Panne :** si le script de contrôle ne peut pas se lancer, vos commandes continuent de fonctionner, sans ce contrôle.
+- **Secrets :** certaines commandes peuvent encore afficher un `.env` : `grep -r CLE .`, `less .env`, `cat .en*`, `source .env; echo $CLE`, ou un script. Seuls les noms de fichiers courants sont couverts. À l'inverse, quelques fichiers sans secret sont bloqués, comme un certificat public en `.pem`.
+- **Git :** `git-guard` ne voit pas les commandes cachées dans une autre, comme `bash -c "git push --force"`, ni celles d'un script ou d'un alias git. Il couvre git, pas les autres outils.
+- **Panne :** si le script de contrôle ne peut pas se lancer, vos commandes continuent de fonctionner, sans ce contrôle. Pour tout bloquer dans ce cas, ajoutez `"onFailure": "block"` au hook `git-guard` dans `~/.claude/settings.json` (Claude Code 2.1.295 ou plus récent).
 - **Outils qui réécrivent les commandes :** Claude Code vérifie la commande réécrite. Un hook qui change `cat .env` en `outil read .env` contourne donc les interdictions.
 
-Pour une vraie isolation, utilisez le [bac à sable](https://code.claude.com/docs/en/sandboxing) de Claude Code (macOS, Linux et WSL2, mais pas Windows seul) ou un conteneur.
+Pour une vraie isolation, utilisez le [bac à sable](https://code.claude.com/docs/en/sandboxing) de Claude Code (macOS, Linux et WSL2, mais pas Windows seul) ou un conteneur. Le bac à sable applique aussi les interdictions de lecture : des outils comme npm, gh ou Docker peuvent y perdre l'accès à leurs identifiants.
 
 ## Modifier ce dépôt
 
