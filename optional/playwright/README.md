@@ -1,12 +1,12 @@
-# playwright (guide only)
+# playwright (guide)
 
-[playwright-cli](https://github.com/microsoft/playwright-cli) (Apache-2.0, © Microsoft Corporation) lets Claude drive a browser from the command line: open pages, click, fill forms, take screenshots and write Playwright tests.
+[playwright-cli](https://github.com/microsoft/playwright-cli) (Apache-2.0, © Microsoft Corporation) permet à Claude de piloter un navigateur : ouvrir des pages, cliquer, remplir des formulaires, prendre des captures d'écran et écrire des tests Playwright.
 
-Its skill is not copied here, because the official installer always matches the version you have. From your project folder:
+Sa compétence n'est pas copiée ici, car l'installeur officiel fournit toujours celle qui correspond à votre version. Depuis le dossier de votre projet :
 
-```
+```sh
 npm install -g @playwright/cli@latest
 playwright-cli install --skills=claude
 ```
 
-This puts the skill in the project's `.claude/skills` folder.
+La compétence est placée dans le dossier `.claude/skills` du projet.

@@ -1,103 +1,153 @@
 # claude-code-setup
 
-A small, safe starting configuration for [Claude Code](https://code.claude.com/docs). It protects your secrets, blocks the git commands that lose work, and gives Claude a few clear working rules. It leaves your own settings alone.
+Une petite configuration de départ, sûre, pour [Claude Code](https://code.claude.com/docs). Elle protège vos secrets, bloque les commandes git qui font perdre du travail et donne à Claude quelques règles de travail claires. Vos propres réglages sont conservés.
 
-[Version française](README.fr.md)
+## Installer avec une IA
 
-## What you get
+Copiez tout le bloc ci-dessous et collez-le dans Claude Code :
 
-| Piece | Where it goes | Why it is there |
-|---|---|---|
-| Working rules | a marked block in `CLAUDE.md` | Seven short rules Claude cannot guess, such as staying on the task, reporting failed checks and asking before anything irreversible |
-| Secret files | `permissions.deny` in `settings.json` | Claude cannot open `.env` files, private keys, or the credential files of SSH, AWS, npm, Docker and others |
-| Risky git commands | `permissions.deny` and `ask` | Force push, `git reset --hard` and blanket `git add` are blocked; `--force-with-lease` and `git clean` ask you first |
-| `git-guard` hook | `hooks/ia-setup/` | Catches the same git commands written another way, such as `git -C app push -uf` or `git push origin +main` |
-| `publish-check` skill | `skills/publish-check/` | Checks a repository, including its history, before you make it public |
+```text
+Installe la configuration Claude Code du dépôt https://github.com/Chase-perfection/claude-code-setup sur mon ordinateur. Suis ces étapes dans l'ordre et réponds-moi en français.
 
-It does **not** add any allow rule, model choice, plugin, MCP server, background agent or paid option. There is no custom subagent and no skill for code review, because Claude Code already ships with good ones.
+1. Vérifie que git et Node.js 20 ou plus récent sont installés. S'il en manque un, dis-moi comment l'installer et arrête-toi.
+2. Clone le dépôt dans mon dossier personnel, sous le nom claude-code-setup. S'il y est déjà, mets-le à jour avec : git pull --ff-only
+3. Lis README.md, claude/CLAUDE.md, claude/settings.json et scripts/setup.mjs. Signale-moi tout ce qui te paraît risqué.
+4. Depuis le dossier du dépôt, affiche les changements prévus sans rien modifier :
+   - Windows : powershell -ExecutionPolicy Bypass -File .\install.ps1 -DryRun
+   - macOS ou Linux : ./install.sh --dry-run
+5. Résume-moi ces changements en quelques lignes, puis attends mon accord. N'installe rien avant que j'aie dit oui.
+6. Après mon accord, installe :
+   - Windows : powershell -ExecutionPolicy Bypass -File .\install.ps1 -Yes
+   - macOS ou Linux : ./install.sh --yes
+7. Donne-moi l'emplacement de la sauvegarde, la commande pour revenir en arrière, et rappelle-moi de redémarrer Claude Code.
 
-## Install
-
-You need Claude Code, git and [Node.js](https://nodejs.org) 20 or newer.
-
+N'ouvre aucun fichier d'identifiants. N'ajoute aucun pack optionnel sans me le demander. En cas d'erreur, montre-moi le message exact et arrête-toi.
 ```
-git clone https://github.com/Chase-perfection/claude-code-setup.git
-cd claude-code-setup
-```
 
-**Windows** (PowerShell 5.1 or newer)
+## Installer soi-même
+
+Il faut Claude Code, git et [Node.js](https://nodejs.org) 20 ou plus récent.
+
+**Windows** (PowerShell 5.1 ou plus récent)
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\install.ps1 -DryRun
+git clone https://github.com/Chase-perfection/claude-code-setup.git
+cd claude-code-setup
 powershell -ExecutionPolicy Bypass -File .\install.ps1
 ```
 
-**macOS and Linux**
+**macOS et Linux**
 
 ```sh
-./install.sh --dry-run
+git clone https://github.com/Chase-perfection/claude-code-setup.git
+cd claude-code-setup
 ./install.sh
 ```
 
-The first command only shows the plan. The second shows it again and asks before changing anything. Restart Claude Code afterwards.
+L'installeur montre ce qu'il va changer et demande votre accord avant de toucher à quoi que ce soit. Répondez `o` pour accepter, puis redémarrez Claude Code. Ses messages sont en anglais.
 
-To update, run `git pull` and install again. Running it twice is harmless.
+Pour voir les changements sans rien installer, ajoutez `-DryRun` sous Windows, ou `--dry-run` sous macOS et Linux.
 
-### What the installer does to your files
+## Mettre à jour
 
-- It works in `~/.claude`, or in `CLAUDE_CONFIG_DIR` if you set it.
-- It backs up every file it is about to change in `~/.claude/ia-setup/backups/`. A backup of `settings.json` contains whatever yours contains, so treat that folder as private.
-- `settings.json`: it adds its rules to your lists. Your own values always stay.
-- `CLAUDE.md`: it adds one block between two `ia-setup` markers. Text outside the block is yours.
-- It never overwrites a file that you wrote or edited; it tells you and moves on.
-- It never opens your Claude credentials, and it does not use the network.
-- If your `settings.json` is not valid JSON, it stops before changing anything.
+Depuis le dossier `claude-code-setup`, lancez cette commande, puis relancez l'installeur. Le lancer plusieurs fois est sans danger.
 
-## Uninstall or go back
-
-| | Windows | macOS and Linux |
-|---|---|---|
-| Remove what was added, keep your later changes | `install.ps1 -Uninstall` | `./install.sh --uninstall` |
-| Put the files back exactly as before the first install | `install.ps1 -Restore` | `./install.sh --restore` |
-| List the backups | `install.ps1 -ListBackups` | `./install.sh --list-backups` |
-| Go back to one backup | `install.ps1 -Restore -Backup NAME` | `./install.sh --restore NAME` |
-
-Uninstalling keeps the backups. Delete `~/.claude/ia-setup` when you no longer want them.
-
-## Optional packs
-
-Nothing here is on by default.
-
-| Pack | What it does | How |
-|---|---|---|
-| [rtk](optional/rtk/README.md) | Shortens command output to save tokens (needs the rtk program) | `--with rtk` |
-| [compact-subagent](optional/compact-subagent/README.md) | Makes the general-purpose subagent stick to its task and report briefly | `--with compact-subagent` |
-| [playwright](optional/playwright/README.md) | Lets Claude drive a browser | guide |
-| [plugins](optional/plugins/README.md) | A short list of plugins worth a look | guide |
-| [ruflo](optional/ruflo/README.md) | Runs teams of agents; for advanced use | guide |
-
-In PowerShell, write `-With rtk`. Combine packs with a comma. Your choice is remembered; `--without rtk` removes a pack.
-
-## Make it yours
-
-- **Your own rules:** write them in `~/.claude/CLAUDE.md`, outside the marked block. Keep the file short: each line is read in every session.
-- **Your language, model and so on:** add them to `~/.claude/settings.json`, for example `"language": "french"`. See the [list of settings](https://code.claude.com/docs/en/settings).
-- **A rule is in your way:** a deny rule always beats an allow rule, so you have to remove it. If you delete it from `~/.claude/settings.json`, the next install puts it back. To remove it for good, delete it from `claude/settings.json` in your clone and install again. For the git commands, also edit `claude/hooks/ia-setup/git-guard.cjs`.
-- **One blocked command, just once:** run it yourself in your own terminal.
-
-## Limits
-
-These rules prevent accidents. They are not a security boundary: a script that Claude runs can still read a file or call git. For real isolation, use Claude Code's [sandbox](https://code.claude.com/docs/en/sandboxing) or a container. The hook also fails open, so if it breaks, your commands still run.
-
-## Work on this repository
-
+```sh
+git pull --ff-only
 ```
+
+## Ce qui est ajouté
+
+| Élément | Emplacement dans `~/.claude` | Utilité |
+|---|---|---|
+| Règles de travail | un bloc délimité dans `CLAUDE.md` | Sept règles courtes : rester sur la tâche, signaler les tests en échec, demander avant toute action irréversible, etc. |
+| Fichiers secrets | `permissions.deny` dans `settings.json` | Claude ne peut pas ouvrir les fichiers `.env`, les clés privées ni les identifiants SSH, AWS, npm, Docker et autres |
+| Commandes git risquées | `permissions.deny` et `permissions.ask` | L'envoi forcé, `git reset --hard` et l'ajout global sont bloqués ; `--force-with-lease` et `git clean` demandent votre accord |
+| Contrôle `git-guard` | `hooks/ia-setup/` | Un script qui repère les mêmes commandes écrites autrement, comme `git -C app push -uf` |
+| Compétence `publish-check` | `skills/publish-check/` | Contrôle un dépôt, historique compris, avant de le rendre public |
+
+Rien d'autre n'est ajouté : aucune autorisation automatique, aucun choix de modèle, aucune extension, aucun serveur MCP et aucune option payante.
+
+## Ce que l'installeur fait de vos fichiers
+
+- Il travaille dans `~/.claude`, ou dans `CLAUDE_CONFIG_DIR` si cette variable existe.
+- Il sauvegarde chaque fichier avant de le modifier, dans `~/.claude/ia-setup/backups/`. Gardez ce dossier privé : il contient une copie de vos réglages.
+- Il ajoute ses règles aux vôtres dans `settings.json`. Vos valeurs restent en place.
+- Il n'écrit dans `CLAUDE.md` qu'entre deux repères `ia-setup`. Le reste du fichier vous appartient.
+- Il n'écrase jamais un fichier que vous avez écrit ou modifié : il vous prévient et continue.
+- Il n'ouvre pas vos identifiants Claude et n'utilise pas Internet.
+- Si votre `settings.json` est mal formé, il s'arrête sans rien changer.
+
+## Revenir en arrière
+
+Lancez ces commandes depuis le dossier `claude-code-setup`.
+
+**Retirer les ajouts et garder vos changements récents**
+
+Windows :
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -Uninstall
+```
+
+macOS et Linux :
+
+```sh
+./install.sh --uninstall
+```
+
+**Retrouver vos fichiers exactement comme avant l'installation**
+
+Windows :
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -Restore
+```
+
+macOS et Linux :
+
+```sh
+./install.sh --restore
+```
+
+Les sauvegardes sont conservées. Pour en voir la liste : `-ListBackups` sous Windows, `--list-backups` ailleurs. Pour en choisir une : `-Restore -Backup NOM` sous Windows, `--restore NOM` ailleurs.
+
+## Packs optionnels
+
+Aucun n'est activé par défaut.
+
+| Pack | Utilité | Windows | macOS et Linux |
+|---|---|---|---|
+| [rtk](optional/rtk/README.md) | Raccourcit la sortie des commandes pour économiser des jetons ; demande le programme rtk | `-With rtk` | `--with rtk` |
+| [compact-subagent](optional/compact-subagent/README.md) | Rend le sous-agent généraliste plus concis | `-With compact-subagent` | `--with compact-subagent` |
+| [playwright](optional/playwright/README.md) | Permet à Claude de piloter un navigateur | guide à lire | guide à lire |
+| [plugins](optional/plugins/README.md) | Quelques extensions intéressantes | guide à lire | guide à lire |
+| [ruflo](optional/ruflo/README.md) | Fait travailler plusieurs agents ensemble ; usage avancé | guide à lire | guide à lire |
+
+Ajoutez l'option à la commande d'installation. Séparez plusieurs packs par une virgule. Votre choix est retenu ; `-Without rtk` ou `--without rtk` retire un pack.
+
+## Adapter à vos besoins
+
+- **Vos règles :** écrivez-les dans `~/.claude/CLAUDE.md`, en dehors du bloc délimité. Restez bref, car ce fichier est relu à chaque session.
+- **Claude en français :** ajoutez `"language": "french"` dans `~/.claude/settings.json`. Les autres réglages sont dans la [documentation officielle](https://code.claude.com/docs/en/settings).
+- **Une règle vous gêne :** retirez-la de `claude/settings.json` dans votre copie du dépôt, puis réinstallez. Si vous la retirez seulement de `~/.claude/settings.json`, la prochaine installation la remettra. Pour une commande git, modifiez aussi `claude/hooks/ia-setup/git-guard.cjs`.
+- **Une commande bloquée, pour une seule fois :** lancez-la vous-même dans votre terminal.
+
+## Limites
+
+Ces règles évitent les accidents, mais ne sont pas une barrière de sécurité : un script lancé par Claude peut encore lire un fichier ou appeler git. Pour une vraie isolation, utilisez le [bac à sable](https://code.claude.com/docs/en/sandboxing) de Claude Code ou un conteneur. Si le script de contrôle tombe en panne, vos commandes continuent de fonctionner, sans ce contrôle.
+
+## Modifier ce dépôt
+
+Lancez les contrôles et les tests avant de proposer un changement :
+
+```sh
 node scripts/check.mjs
 node --test tests/hooks.test.mjs tests/check.test.mjs tests/setup.test.mjs
 ```
 
-`check.mjs` looks for secrets, email addresses, personal paths, broken links and invalid settings. To make it look for your own private words as well (employer, clients), list them one per line in a `.private-terms` file, which git ignores. GitHub Actions runs both commands on Windows, Linux and macOS.
+Le premier cherche les secrets, les adresses, les chemins personnels, les liens cassés et les réglages invalides. Pour qu'il cherche aussi vos mots privés (employeur, clients), écrivez-les dans un fichier `.private-terms`, un par ligne ; git ignore ce fichier. GitHub lance les deux commandes sous Windows, Linux et macOS.
 
 ## Licence
 
-[MIT](LICENSE). All files here were written for this repository; the tools named in `optional/` belong to their authors and are not included.
+[MIT](LICENSE). Tous les fichiers ont été écrits pour ce dépôt. Les outils cités dans `optional/` appartiennent à leurs auteurs et ne sont pas inclus.

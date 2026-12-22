@@ -1,11 +1,11 @@
-# ruflo (guide only)
+# ruflo (guide)
 
-[ruflo](https://github.com/ruvnet/ruflo) (MIT, © 2024-2026 ruvnet) coordinates several agents, with shared memory and its own MCP server. Most people do not need it: Claude Code already has subagents. It adds many tools and agents, and its optional daemon starts Claude sessions in the background, which uses tokens all the time.
+[ruflo](https://github.com/ruvnet/ruflo) (MIT, © 2024-2026 ruvnet) coordonne plusieurs agents, avec une mémoire commune et son propre serveur MCP. La plupart des gens n'en ont pas besoin : Claude Code a déjà des sous-agents. ruflo ajoute beaucoup d'outils et d'agents, et son service optionnel lance des sessions Claude en arrière-plan, ce qui consomme des jetons en continu.
 
-Nothing from ruflo is copied here. To try it, install it in **one project** rather than for your whole account:
+Rien de ruflo n'est copié ici. Pour l'essayer, installez-le dans **un seul projet** plutôt que pour tout votre compte :
 
-```
+```sh
 npx ruflo@latest init wizard
 ```
 
-This downloads and runs third-party code. Read what it adds to the project's `.claude/` folder before you commit it.
+Cette commande télécharge et exécute du code tiers. Lisez ce qu'elle ajoute au dossier `.claude/` du projet avant de l'enregistrer dans git.
