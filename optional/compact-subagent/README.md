@@ -16,4 +16,4 @@ macOS et Linux :
 ./install.sh --with compact-subagent
 ```
 
-Ce pack est optionnel, car votre version prend la place de celle d'Anthropic : vous ne recevez plus les améliorations de cet agent. Il utilise le modèle de votre session.
+Ce pack est optionnel, car votre version prend la place de celle d'Anthropic : vous ne recevez plus les améliorations de cet agent. Il utilise le modèle de votre session, sauf si vous en choisissez un autre avec la variable `CLAUDE_CODE_SUBAGENT_MODEL`.

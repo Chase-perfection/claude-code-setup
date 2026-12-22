@@ -1,6 +1,6 @@
 ---
 name: publish-check
-description: Check a git repository for secrets, personal data, licence gaps and private history before it is made public or shared outside the team. Use when the user is about to open-source a project, change a repository to public, or hand its code to someone outside, or asks whether a repo is safe to share. Not for ordinary code review or a security audit of the code itself.
+description: Check a git repository for secrets, personal data, licence gaps and private history. Use before a repo is made public or shared outside the team, or when asked if it is safe to share.
 ---
 
 # Publish check

@@ -62,7 +62,7 @@ git pull --ff-only
 
 | Élément | Emplacement dans `~/.claude` | Utilité |
 |---|---|---|
-| Règles de travail | un bloc délimité dans `CLAUDE.md` | Sept règles courtes : rester sur la tâche, signaler les tests en échec, demander avant toute action irréversible, etc. |
+| Règles de travail | un bloc délimité dans `CLAUDE.md` | Neuf règles courtes : rester sur la tâche, signaler les tests en échec, demander avant toute action irréversible, garder une conversation légère, etc. |
 | Fichiers secrets | `permissions.deny` dans `settings.json` | Claude ne peut pas ouvrir les fichiers `.env`, les clés privées ni les identifiants SSH, AWS, npm, Docker et autres |
 | Commandes git risquées | `permissions.deny` et `permissions.ask` | L'envoi forcé, `git reset --hard` et l'ajout global sont bloqués ; `--force-with-lease` et `git clean` demandent votre accord |
 | Contrôle `git-guard` | `hooks/ia-setup/` | Un script qui repère les mêmes commandes écrites autrement, comme `git -C app push -uf` |
@@ -127,6 +127,27 @@ Aucun n'est activé par défaut.
 | [ruflo](optional/ruflo/README.md) | Fait travailler plusieurs agents ensemble ; usage avancé | guide à lire | guide à lire |
 
 Ajoutez l'option à la commande d'installation. Séparez plusieurs packs par une virgule. Votre choix est retenu ; `-Without rtk` ou `--without rtk` retire un pack.
+
+## Cache et contexte
+
+Plus une conversation est longue, plus chaque message coûte cher et plus Claude risque de perdre le fil. Deux des neuf règles s'en occupent : la première lui demande de lire seulement l'utile et de confier les recherches bruyantes à un sous-agent ; la seconde dit quoi garder quand la conversation est résumée. La configuration elle-même reste légère : seuls les neuf règles et le nom des compétences, avec leur description, sont chargés à chaque session.
+
+Claude Code gère déjà [le cache](https://code.claude.com/docs/en/prompt-caching) et résume les longues conversations tout seul. Il n'y a donc rien à préchauffer, et l'installeur ne change aucun de ces réglages. Ce qui compte, ce sont vos habitudes :
+
+| Moment | À faire |
+|---|---|
+| Vous changez de sujet | `/clear` : c'est le geste le plus utile |
+| Une étape est finie, ou vous partez pour plus d'une heure | `/compact`, avec ce qu'il faut garder, par exemple `/compact garde les décisions et les tests` |
+| Claude s'est trompé deux fois de suite | `/rewind`, ou `/clear` avec une meilleure demande |
+| Vous choisissez le modèle, le niveau d'effort ou le mode rapide | Au début de la session : en changer en route peut obliger à tout relire sans le cache |
+| Vous voulez vérifier | `/usage` montre la part lue depuis le cache, `/context` ce qui prend de la place |
+
+Deux réglages existent pour des cas précis :
+
+- **Vous payez à l'usage, avec une clé API :** le cache dure 5 minutes, contre une heure avec un abonnement. Si vous faites souvent des pauses plus longues, ajoutez `"promptCacheTtl": "1h"` dans `~/.claude/settings.json`. L'écriture du cache coûte alors plus cher : sans pauses, gardez la valeur par défaut.
+- **Vos très longues sessions perdent en qualité :** tapez `/autocompact 200k` pour que le résumé arrive plus tôt. Il fait perdre des détails ; la valeur automatique, recommandée par Anthropic, convient à la plupart des gens.
+
+Évitez les messages automatiques envoyés pour garder le cache actif : chacun fait relire toute la conversation, même si vous ne revenez pas.
 
 ## Adapter à vos besoins
 
