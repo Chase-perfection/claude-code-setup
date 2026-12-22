@@ -138,6 +138,14 @@ describe('setup', { concurrency: 4 }, () => {
     assert.deepEqual(Object.keys(snapshot(dir)), ['settings.json']);
   });
 
+  test('un hook déplacé vers un autre évènement est retiré proprement', async () => {
+    const dir = home();
+    await ok(dir);
+    editSettings(dir, (s) => { s.hooks = { PermissionRequest: s.hooks.PreToolUse }; });
+    await ok(dir, '--uninstall');
+    assert.deepEqual(snapshot(dir), {});
+  });
+
   test('ne remet pas une règle que vous avez retirée', async () => {
     const dir = home();
     const rule = 'Bash(git push *)';
@@ -197,6 +205,59 @@ describe('setup', { concurrency: 4 }, () => {
     assert.equal((await setup(dir)).code, 1);
     assert.deepEqual(snapshot(dir), MINE);
     assert.ok(!fs.existsSync(path.join(dir, 'ia-setup')));
+  });
+
+  test("refuse un fichier qui n'est pas en UTF-8, sans l'abîmer", async () => {
+    for (const rel of ['CLAUDE.md', 'settings.json']) {
+      for (const data of [Buffer.from('"r\xe8gles"', 'latin1'), Buffer.from('\ufeff"règles"', 'utf16le'), Buffer.from('"regles"', 'utf16le')]) {
+        const dir = home({ [rel]: data });
+        const r = await setup(dir, '--yes');
+        assert.equal(r.code, 1, r.out);
+        assert.match(r.out, /UTF-8[\s\S]*rien n'a été modifié/);
+        assert.ok(fs.readFileSync(path.join(dir, rel)).equals(data));
+        assert.deepEqual(fs.readdirSync(dir), [rel]);
+      }
+    }
+  });
+
+  test('une erreur en cours de route annule tout', async () => {
+    const files = { ...MINE, hooks: 'un fichier, pas un dossier' };
+    const dir = home(files);
+    const r = await setup(dir, '--yes');
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, /impossible d'écrire hooks[\s\S]*vos fichiers sont comme avant/);
+    assert.deepEqual(snapshot(dir), files);
+    assert.ok(!fs.existsSync(path.join(dir, 'ia-setup/state.json')));
+    fs.rmSync(path.join(dir, 'hooks'));
+    await ok(dir);
+    await ok(dir, '--restore');
+    assert.deepEqual(snapshot(dir), MINE);
+  });
+
+  test("sans fichier d'état, la mise à jour et la désinstallation marchent", async () => {
+    for (const reinstall of [true, false]) {
+      const dir = home({ 'CLAUDE.md': '# Mine\n' });
+      await ok(dir);
+      fs.rmSync(path.join(dir, 'ia-setup/state.json'));
+      if (reinstall) assert.match(await ok(dir), /reconstitué/);
+      await ok(dir, '--uninstall');
+      assert.deepEqual(Object.keys(snapshot(dir)), ['CLAUDE.md', 'settings.json']);
+      assert.deepEqual(json(dir), {});
+      assert.equal(read(dir, 'CLAUDE.md').trim(), '# Mine');
+    }
+  });
+
+  test('ne remet pas une compétence supprimée et signale un bloc modifié', async () => {
+    const dir = home();
+    await ok(dir);
+    fs.rmSync(path.join(dir, 'skills'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'CLAUDE.md'), read(dir, 'CLAUDE.md').replace('# Règles de travail', '# Autre'));
+    const out = await ok(dir);
+    assert.match(out, /vous avez supprimé ce fichier/);
+    assert.match(out, /vous avez modifié le bloc/);
+    assert.ok(!fs.existsSync(path.join(dir, 'skills')));
+    await ok(dir, '--uninstall');
+    assert.deepEqual(snapshot(dir), {});
   });
 
   test('explique une option inconnue', async () => {

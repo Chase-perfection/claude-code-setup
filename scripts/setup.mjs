@@ -36,9 +36,18 @@ const sha = (data) => crypto.createHash('sha256').update(data).digest('hex');
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const readIf = (file) => {
   try { return fs.readFileSync(file); } catch (e) {
-    if (e.code === 'ENOENT') return null;
+    if (e.code === 'ENOENT' || e.code === 'ENOTDIR') return null;
     throw e;
   }
+};
+// Lit un texte UTF-8, BOM compris. Un autre encodage serait abîmé à l'écriture : mieux vaut s'arrêter.
+const readText = (target, rel) => {
+  const data = readIf(path.join(target, rel));
+  if (!data) return null;
+  let text = '\0';
+  try { text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(data); } catch { /* signalé juste après */ }
+  if (text.includes('\0')) fail(`${rel} n'est pas enregistré en UTF-8. Enregistrez-le d'abord en UTF-8 avec votre éditeur ; rien n'a été modifié.`);
+  return text;
 };
 const parseJson = (text, name) => {
   try { return JSON.parse(text.replace(/^\uFEFF/, '')); } catch (e) {
@@ -146,6 +155,7 @@ function removeHookCalls(settings, scripts) {
       group.hooks = group.hooks.filter((h) => !ours.includes(h));
       if (!group.hooks.length) groups.splice(groups.indexOf(group), 1);
       removed.push({ path: ['hooks', event], list: true, value: { ...group, hooks: ours } });
+      if (!groups.length) delete settings.hooks[event];
     }
   }
   return removed;
@@ -227,16 +237,38 @@ function loadState(target) {
   return raw ? parseJson(raw.toString('utf8'), 'ia-setup/state.json') : null;
 }
 
+// Le fichier d'état a disparu mais la configuration est là : le reconstituer à partir de ce
+// qui est identique à notre version, pour que la mise à jour et la désinstallation marchent.
+function rebuildState(target) {
+  if (!BLOCK.test(readText(target, 'CLAUDE.md') ?? '')) return null;
+  const raw = readText(target, 'settings.json');
+  const settings = raw?.trim() ? parseJson(raw, 'settings.json') : {};
+  const { files, items } = loadPayload(target);
+  const found = items.filter((item) => {
+    let node = settings;
+    for (const key of item.list ? item.path : item.path.slice(0, -1)) node = node?.[key];
+    return item.list ? Array.isArray(node) && node.some((v) => same(v, item.value)) : same(node?.[item.path.at(-1)], item.value);
+  });
+  const created = found.flatMap((i) => i.path.slice(0, i.list ? undefined : -1).map((_, n) => i.path.slice(0, n + 1)));
+  const known = [...files].filter(([rel, source]) => readIf(path.join(target, rel))?.equals(fs.readFileSync(source)));
+  return {
+    ...EMPTY,
+    files: Object.fromEntries(known.map(([rel, source]) => [rel, sha(fs.readFileSync(source))])),
+    settings: { items: found, created: created.filter((c, n) => created.findIndex((d) => same(c, d)) === n) },
+    rebuilt: true,
+  };
+}
+
 // Un plan liste les écritures ({ rel, data }, data null = supprimer) et les messages à afficher.
 function planInstall(target, uninstall) {
-  const previous = loadState(target) ?? EMPTY;
+  const previous = loadState(target) ?? rebuildState(target) ?? EMPTY;
   const payload = uninstall ? { files: new Map(), memory: null, items: [] } : loadPayload(target);
   const writes = [];
   const lines = [];
-  const warnings = [];
+  const warnings = previous.rebuilt ? ["le suivi de l'installation (state.json) avait disparu : il est reconstitué. Ce qui est identique à cette configuration est considéré comme installé par elle."] : [];
   const state = { version: 1, files: {}, settings: null, gap: previous.gap };
 
-  const settingsRaw = readIf(path.join(target, 'settings.json'))?.toString('utf8') ?? null;
+  const settingsRaw = readText(target, 'settings.json');
   const settings = settingsRaw?.trim() ? parseJson(settingsRaw, 'settings.json') : {};
   if (!isObject(settings)) fail("settings.json n'est pas un objet JSON. Corrigez-le d'abord ; rien n'a été modifié.");
   const merged = mergeSettings(settings, payload.items,
@@ -256,13 +288,18 @@ function planInstall(target, uninstall) {
   for (const item of merged.kept) warnings.push(`settings.json : votre valeur de ${item.path.join('.')} est conservée.`);
   if (merged.declined.length) warnings.push(`settings.json : vous avez retiré ces éléments, ils ne sont pas remis : ${merged.declined.map((i) => (typeof i.value === 'string' ? i.value : describeHook(i.value))).join(', ')}. Pour les remettre, désinstallez puis réinstallez.`);
 
-  const memoryRaw = readIf(path.join(target, 'CLAUDE.md'))?.toString('utf8') ?? null;
+  const memoryRaw = readText(target, 'CLAUDE.md');
   checkMarkers(memoryRaw ?? '');
   state.ownsMemory = memoryRaw === null ? true : Boolean(previous.ownsMemory);
   let memory = memoryRaw ?? '';
   if (uninstall) memory = dropBlock(memory, previous.gap);
   else {
+    const old = memory.match(BLOCK)?.[0].replace(/\r\n/g, '\n');
+    if (old && previous.block && sha(old) !== previous.block) {
+      warnings.push('CLAUDE.md : vous avez modifié le bloc ia-setup, il est remis à la version officielle. Écrivez vos règles en dehors de ce bloc ; votre version reste dans la sauvegarde.');
+    }
     const put = putBlock(memory, payload.memory);
+    state.block = sha(put.text.match(BLOCK)[0].replace(/\r\n/g, '\n'));
     memory = put.text;
     if (put.gap !== null) state.gap = put.gap;
   }
@@ -276,6 +313,12 @@ function planInstall(target, uninstall) {
     const data = fs.readFileSync(source);
     const current = readIf(path.join(target, rel));
     const known = previous.files[rel];
+    // Une compétence supprimée par l'utilisateur ne revient pas. Le script d'un hook, si : sans lui, le hook est cassé.
+    if (!current && known && !rel.startsWith('hooks/')) {
+      state.files[rel] = known;
+      warnings.push(`${rel} : vous avez supprimé ce fichier, il n'est pas remis. Pour le remettre, désinstallez puis réinstallez.`);
+      continue;
+    }
     if (current && !current.equals(data) && sha(current) !== known) {
       warnings.push(`${rel} : ${known ? 'vous avez modifié ce fichier' : 'un autre fichier existe déjà'}, il reste donc tel quel. Déplacez-le puis relancez pour obtenir cette version.`);
       if (known) state.files[rel] = known;
@@ -372,8 +415,31 @@ function writeFile(target, rel, data) {
   // Suit un lien symbolique (dépôts de dotfiles) au lieu de le remplacer.
   if (fs.existsSync(file)) { file = fs.realpathSync(file); mode = fs.statSync(file).mode & 0o777; }
   const temp = `${file}.ia-setup-tmp`;
-  fs.writeFileSync(temp, data, { mode });
-  fs.renameSync(temp, file);
+  try {
+    fs.writeFileSync(temp, data, { mode });
+    fs.renameSync(temp, file);
+  } catch (e) {
+    fs.rmSync(temp, { force: true });
+    throw e;
+  }
+}
+
+// Écrit tout ou rien : à la première erreur, chaque fichier est remis comme avant.
+function applyWrites(target, writes, backup) {
+  const before = writes.map(({ rel }) => ({ rel, data: readIf(path.join(target, rel)) }));
+  let done = 0;
+  try {
+    for (const { rel, data } of writes) { writeFile(target, rel, data); done++; }
+  } catch (e) {
+    const lost = [];
+    for (const { rel, data } of before.slice(0, done).reverse()) {
+      try { writeFile(target, rel, data); } catch { lost.push(rel); }
+    }
+    const cause = `impossible d'écrire ${writes[done].rel} (${e.code ?? e.message}). Vérifiez que ce fichier n'est ni ouvert ailleurs ni en lecture seule, et que son dossier est bien un dossier.`;
+    fail(lost.length
+      ? `${cause}\nCes fichiers n'ont pas pu être remis comme avant : ${lost.join(', ')}. Leur copie est dans ${backup}.`
+      : `${cause}\nLes changements ont été annulés : vos fichiers sont comme avant.`);
+  }
 }
 
 async function confirm(question) {
@@ -402,10 +468,11 @@ async function main(argv) {
   if (o.uninstall && o.restore !== undefined) fail('choisissez --uninstall ou --restore, pas les deux.');
 
   let plan;
+  let loadedState = null;
   if (o.restore !== undefined) plan = planRestore(target, o.restore);
   else {
-    const previous = loadState(target);
-    if (o.uninstall && !previous) return console.log(`Rien à désinstaller dans ${target}.`);
+    loadedState = loadState(target) ?? rebuildState(target);
+    if (o.uninstall && !loadedState) return console.log(`Rien à désinstaller dans ${target}.`);
     plan = planInstall(target, Boolean(o.uninstall));
   }
 
@@ -415,7 +482,7 @@ async function main(argv) {
   const stateFile = path.join(target, 'ia-setup', 'state.json');
   if (!plan.writes.length) {
     if (o.uninstall && !o['dry-run']) fs.rmSync(stateFile, { force: true });
-    else if (plan.state && !o['dry-run'] && fs.existsSync(stateFile)) writeFile(target, 'ia-setup/state.json', `${JSON.stringify(plan.state, null, 2)}\n`);
+    else if (plan.state && !o['dry-run'] && loadedState) writeFile(target, 'ia-setup/state.json', `${JSON.stringify(plan.state, null, 2)}\n`);
     return console.log('Tout est déjà à jour. Rien à modifier.');
   }
   if (o['dry-run']) return console.log("\nSimulation : rien n'a été modifié.");
@@ -423,9 +490,10 @@ async function main(argv) {
 
   const action = o.restore !== undefined ? 'restore' : o.uninstall ? 'uninstall' : 'install';
   const backup = backUp(target, action, plan.writes);
-  for (const { rel, data } of plan.writes) writeFile(target, rel, data);
-  if (plan.state) writeFile(target, 'ia-setup/state.json', `${JSON.stringify(plan.state, null, 2)}\n`);
-  else if (o.uninstall) fs.rmSync(stateFile, { force: true });
+  const writes = [...plan.writes];
+  if (plan.state) writes.push({ rel: 'ia-setup/state.json', data: Buffer.from(`${JSON.stringify(plan.state, null, 2)}\n`) });
+  else if (o.uninstall) writes.push({ rel: 'ia-setup/state.json', data: null });
+  applyWrites(target, writes, backup);
   console.log(`\nTerminé. Sauvegarde : ${backup}\nRedémarrez Claude Code pour prendre en compte les changements.`);
 }
 

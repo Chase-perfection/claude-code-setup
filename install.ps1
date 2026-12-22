@@ -34,7 +34,8 @@ if ($Yes)         { $options += '--yes' }
 if ($Uninstall)   { $options += '--uninstall' }
 if ($Restore -or $Backup) { $options += "--restore=$Backup" }
 if ($ListBackups) { $options += '--list-backups' }
-if ($Target)      { $options += "--target=$Target" }
+# "C:\mon dossier\" arrive avec un guillemet en trop, a cause de la barre finale.
+if ($Target)      { $options += "--target=$($Target -replace '(?<!:)[\\"]+$', '')" }
 if ($Help)        { $options += '--help' }
 
 & $node.Source $options

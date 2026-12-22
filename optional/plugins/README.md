@@ -36,4 +36,6 @@ Tapez ces commandes dans Claude Code, une par une.
 /plugin install claude-hud@claude-hud
 ```
 
+Redémarrez Claude Code, puis tapez `/hud` pour l'activer. Il faut Node.js 22.18 ou plus récent.
+
 Pour retirer une extension, tapez `/plugin`.

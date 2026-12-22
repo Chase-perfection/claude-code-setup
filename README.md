@@ -11,9 +11,9 @@ Copiez tout le bloc ci-dessous et collez-le dans Claude Code :
 ```text
 Installe la configuration Claude Code du dépôt https://github.com/Chase-perfection/claude-code-setup sur mon ordinateur. Suis ces étapes dans l'ordre et réponds-moi en français.
 
-1. Vérifie que git et Node.js 20 ou plus récent sont installés. S'il en manque un, dis-moi comment l'installer et arrête-toi.
+1. Vérifie que git, Node.js 20 ou plus récent et Claude Code 2.1.257 ou plus récent sont installés. S'il en manque un ou s'il est trop ancien, dis-moi quoi faire et arrête-toi.
 2. Clone le dépôt dans mon dossier personnel, sous le nom claude-code-setup. S'il y est déjà, mets-le à jour avec : git pull --ff-only
-3. Lis README.md, claude/CLAUDE.md, claude/settings.json et scripts/setup.mjs. Signale-moi tout ce qui te paraît risqué.
+3. Lis README.md, tout le dossier claude (dont claude/hooks/ia-setup/git-guard.cjs, lancé à chaque commande), scripts/setup.mjs, install.ps1 et install.sh. Signale-moi tout ce qui te paraît risqué.
 4. Depuis le dossier du dépôt, affiche les changements prévus sans rien modifier :
    - Windows : powershell -ExecutionPolicy Bypass -File .\install.ps1 -DryRun
    - macOS ou Linux : ./install.sh --dry-run
@@ -28,7 +28,7 @@ N'ouvre aucun fichier d'identifiants. N'ajoute aucun outil ni aucune extension e
 
 ## Installer soi-même
 
-Il faut Claude Code 2.1.139 ou plus récent (tapez `claude --version`), git et [Node.js](https://nodejs.org) 20 ou plus récent.
+Il faut Claude Code 2.1.257 ou plus récent (tapez `claude --version`), git et [Node.js](https://nodejs.org) 20 ou plus récent.
 
 **Windows** (PowerShell 5.1 ou plus récent)
 
@@ -63,12 +63,14 @@ git pull --ff-only
 | Élément | Emplacement dans `~/.claude` | Utilité |
 |---|---|---|
 | Règles de travail | un bloc délimité dans `CLAUDE.md` | Huit règles courtes : rester sur la tâche, signaler les tests en échec, demander avant toute action irréversible, etc. |
-| Fichiers secrets | `permissions.deny` dans `settings.json` | Empêche les lectures directes les plus courantes : fichiers `.env`, clés privées, identifiants SSH, AWS, npm, Docker et autres. Claude ne peut pas non plus créer ou modifier ces fichiers |
-| Commandes git risquées | `permissions.deny` et `permissions.ask` | L'envoi forcé, `git reset --hard` et l'ajout global (`git add .`) sont bloqués ; `git push`, `gh pr create` et `git clean` demandent votre accord |
-| Contrôle `git-guard` | `hooks/ia-setup/` | Un script qui repère les commandes git écrites autrement, comme `git -C app push -uf`. Il demande aussi votre accord quand du travail serait effacé : `git restore`, `git checkout -- fichier`, `git stash drop`, `git branch -D` |
+| Fichiers secrets | `permissions.deny` dans `settings.json` | Empêche Claude de lire ou modifier directement les fichiers secrets les plus courants : `.env`, clés privées, identifiants SSH, AWS, npm, Docker et autres |
+| Commandes git risquées | `permissions.deny` et `permissions.ask` | L'envoi forcé et `git reset --hard` sont bloqués ; `git push`, `gh pr create`, `git clean` et l'ajout global (`git add .`) demandent votre accord |
+| Contrôle `git-guard` | `hooks/ia-setup/` | Un script qui repère les commandes git écrites autrement, comme `git -C app push -uf`. Il demande aussi votre accord quand du travail serait effacé : `git restore`, `git checkout fichier`, `git stash drop`, `git branch -D`, etc. |
 | Compétence `publish-check` | `skills/publish-check/` | Contrôle un dépôt, historique compris, avant de le rendre public |
 
 Rien d'autre n'est ajouté : aucune autorisation automatique, aucun choix de modèle, aucune extension, aucun serveur MCP et aucune option payante.
+
+**Et avec le mode auto ?** Claude Code démarre souvent dans [ce mode](https://code.claude.com/docs/en/permission-modes), qui bloque déjà une partie des commandes dangereuses. Les interdictions et les demandes d'accord de cette configuration s'y appliquent aussi : par exemple, `git push` demandera toujours votre accord. Si c'est trop pour vous, voyez [Adapter à vos besoins](#adapter-à-vos-besoins).
 
 ## Ce que l'installeur fait de vos fichiers
 
@@ -78,7 +80,8 @@ Rien d'autre n'est ajouté : aucune autorisation automatique, aucun choix de mod
 - Il n'écrit dans `CLAUDE.md` qu'entre deux repères `ia-setup`. Le reste du fichier vous appartient.
 - Il n'écrase jamais un fichier que vous avez écrit ou modifié : il vous prévient et continue.
 - Il n'ouvre pas vos identifiants Claude et n'utilise pas Internet.
-- Si votre `settings.json` est mal formé, il s'arrête sans rien changer.
+- Si votre `settings.json` est mal formé, ou si un fichier n'est pas en UTF-8, il s'arrête sans rien changer.
+- Si une écriture échoue en route, il annule tout et remet vos fichiers comme avant.
 
 ## Revenir en arrière
 
@@ -146,7 +149,7 @@ Deux réglages existent pour des cas précis :
 
 - **Vos règles :** écrivez-les dans `~/.claude/CLAUDE.md`, en dehors du bloc délimité. Restez bref, car ce fichier est relu à chaque session.
 - **Claude en français :** ajoutez `"language": "french"` dans `~/.claude/settings.json`. Les autres réglages sont dans la [documentation officielle](https://code.claude.com/docs/en/settings).
-- **Une règle vous gêne :** retirez-la de `~/.claude/settings.json`. Les mises à jour respecteront ce choix. Pour une commande git, retirez aussi le hook `git-guard` du même fichier, ou modifiez `~/.claude/hooks/ia-setup/git-guard.cjs` : l'installeur gardera votre version, sans plus la mettre à jour.
+- **Une règle vous gêne :** retirez-la de `~/.claude/settings.json`. Les mises à jour respecteront ce choix, comme la suppression de la compétence. Pour une commande git, retirez aussi le hook `git-guard` du même fichier, ou modifiez `~/.claude/hooks/ia-setup/git-guard.cjs` : l'installeur gardera votre version, sans plus la mettre à jour.
 - **Une commande bloquée, pour une seule fois :** lancez-la vous-même dans votre terminal.
 
 ## Limites

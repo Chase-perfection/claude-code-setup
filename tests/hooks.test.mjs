@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
-import { describe, test } from 'node:test';
+import { after, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -18,7 +20,12 @@ function run(script, input, env = process.env) {
     child.stdin.end(typeof input === 'string' ? input : JSON.stringify(input));
   });
 }
-const call = (command, tool = 'Bash') => ({ hook_event_name: 'PreToolUse', tool_name: tool, tool_input: { command } });
+// Un dossier avec package.txt et src/a.js, pour distinguer un fichier d'une branche.
+const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'git-guard-'));
+fs.mkdirSync(path.join(cwd, 'src'));
+for (const f of ['package.txt', 'src/a.js']) fs.writeFileSync(path.join(cwd, f), '');
+after(() => fs.rmSync(cwd, { recursive: true, force: true }));
+const call = (command, tool = 'Bash') => ({ hook_event_name: 'PreToolUse', cwd, tool_name: tool, tool_input: { command } });
 
 const blocked = [
   'git push --force', 'git push -f origin main', 'git push origin main --force', 'git push -uf origin main',
@@ -26,11 +33,13 @@ const blocked = [
   'npm test && git push --force', 'cd x; git push -f', 'GIT_TRACE=1 git push -f', 'timeout 30 git push -f',
   'sudo /usr/bin/git push -f', 'echo $(git push -f)', 'rtk git push --force', 'git push \\\n  --force',
   'git reset --hard', 'git reset --hard HEAD~1', 'git reset HEAD~1 --hard',
-  'git add -A', 'git add --all', 'git add .', 'git add ./', 'git add -Av', 'git add -- .', 'git add "."',
-  'if true; then git add .; fi', 'git reset --har', 'git add --al', 'git stage .', 'git add ..', 'git add -A ../',
+  'git reset --har', 
   'sudo -u bob git push -f', 'git push && git push -f',
 ];
 const asked = [
+  'git add -A', 'git add --all', 'git add .', 'git add ./', 'git add -Av', 'git add -- .', 'git add "."', 'git add --al',
+  'git stage .', 'git add ..', 'git add -A ../', 'if true; then git add .; fi', 'git add -f .env', 'git add --force .env',
+  'git checkout package.txt', 'git checkout HEAD~1 src/', 'git -C src checkout a.js', 'git reset --merge', 'git worktree remove -f x',
   'git push', 'git push -u origin feature', 'git push --force-with-lease', 'git -C app push --force-with-lease',
   'git push -o ci.fast origin x', 'git push origin feature-f', 'git push origin --delete main', 'npm test && git push',
   'git clean -fd', 'git -C app clean -fd', 'git restore .', 'git restore src/a.js', 'git restore -SW a.js',
@@ -40,7 +49,8 @@ const asked = [
 const allowed = [
   'git reset --soft HEAD~1', 'git reset file.txt', 'git add src/a.js .gitignore', 'git add -A src/app', 'git add ../lib/a.js',
   'git add -n .', 'git add --dry-run -A', 'git add -p', 'git add -u', 'git status', 'git log --all', 'git branch --force x',
-  'git branch -d x', 'git clean -n', 'git restore --staged a.js', 'git restore -S .', 'git checkout main', 'git checkout -b x',
+  'git branch -d x', 'git clean -n', 'git restore --staged a.js', 'git restore -S .', 'git checkout main', 'git checkout -b x', 'git checkout -b src',
+  'git checkout src-2', 'git worktree remove x',
   'git switch -c x', 'git stash', 'git stash pop', 'git commit -m "explain git push --force"', "echo 'git reset --hard'",
   'grep -r "git add ." docs', "git commit -F - <<'EOF'\ngit push --force\nEOF", '# git push --force', 'npm test', '', 'git',
 ];
@@ -62,7 +72,7 @@ describe('git-guard', { concurrency: 8 }, () => {
     test(`laisse passer : ${JSON.stringify(c)}`, async () => assert.deepEqual(await run(guard, call(c)), { code: 0, out: '', err: '' }));
   }
   test('syntaxe PowerShell', async () => {
-    for (const c of ['git push --force', '& git.exe reset --hard', 'cd C:\\x; git add .', 'git add .\\', 'git push `\n -f']) {
+    for (const c of ['git push --force', '& git.exe reset --hard', 'cd C:\\x; git push -f', 'git push `\n -f']) {
       assert.match((await run(guard, call(c, 'PowerShell'))).out, /"deny"/, c);
     }
     assert.equal((await run(guard, call("git commit -m @'\ngit push --force\n'@", 'PowerShell'))).out, '');

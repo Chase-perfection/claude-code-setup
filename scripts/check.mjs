@@ -82,8 +82,12 @@ export function runChecks(root = ROOT) {
     if (!has(`claude/${script}`)) report(file, `script de hook introuvable : ${script}`);
   }
   const { deny, ask } = settings.permissions;
-  for (const rule of ['Read(//**/.env)', 'Read(~/.ssh/**)', ...['Bash', 'PowerShell'].flatMap((t) => [`${t}(git push --force *)`, `${t}(git reset --hard *)`, `${t}(git add -A)`])]) {
+  for (const rule of ['Read(//**/.env)', 'Read(~/.ssh/**)', ...['Bash', 'PowerShell'].flatMap((t) => [`${t}(git push --force *)`, `${t}(git reset --hard *)`])]) {
     if (!deny.includes(rule)) report(file, `règle deny manquante : ${rule}`);
+  }
+  // Une redirection comme `echo x >> .env` suit les règles Edit, pas Read.
+  for (const rule of deny.filter((r) => r.startsWith('Read('))) {
+    if (!deny.includes(rule.replace('Read(', 'Edit('))) report(file, `règle Edit manquante pour ${rule}`);
   }
   for (const t of ['Bash', 'PowerShell']) if (!ask.includes(`${t}(git push *)`)) report(file, `règle ask manquante : ${t}(git push *)`);
   if (read('claude/CLAUDE.md').split('\n').length > 40) report('claude/CLAUDE.md', 'doit rester sous 40 lignes');
