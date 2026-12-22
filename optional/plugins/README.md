@@ -16,7 +16,7 @@ Tapez ces commandes dans Claude Code, une par une.
 /plugin install superpowers@claude-plugins-official
 ```
 
-**[caveman](https://github.com/JuliusBrussee/caveman)** (Apache-2.0) : des réponses très courtes pour économiser des jetons.
+**[caveman](https://github.com/JuliusBrussee/caveman)** (Apache-2.0) : des réponses très courtes pour économiser des jetons. Les modèles récents écrivent déjà court : évitez-la si vous trouvez leurs réponses difficiles à suivre.
 
 ```text
 /plugin marketplace add JuliusBrussee/caveman

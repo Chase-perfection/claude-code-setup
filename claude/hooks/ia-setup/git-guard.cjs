@@ -11,6 +11,7 @@
 'use strict';
 
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 
 // Retire les heredocs et les here-strings PowerShell : c'est du texte, pas des commandes.
@@ -27,7 +28,7 @@ function stripText(src, powershell) {
       continue;
     }
     out.push(line);
-    for (const m of line.matchAll(/(?<!<)<<(-?)[ \t]*(['"]?)([A-Za-z_]\w*)\2/g)) {
+    for (const m of line.matchAll(/(?<!<)<<(-?)[ \t]*(['"]?)([A-Za-z_][\w-]*)\2/g)) {
       // Sans ligne de fin, ce `<<` est du texte ou un calcul, pas un heredoc.
       const end = { tabs: m[1] === '-', word: m[3] };
       if (lines.slice(n + 1).some((l) => closes(l, end))) ends.push(end);
@@ -110,7 +111,8 @@ function splitCommands(src, powershell) {
 
 // Mots qui peuvent précéder une commande. rtk est un outil qui raccourcit les sorties.
 const PREFIXES = new Set(['sudo', 'command', 'builtin', 'exec', 'env', 'time', 'nohup', 'nice',
-  'timeout', 'xargs', 'rtk', 'then', 'do', 'else', 'if', 'while', '!']);
+  'timeout', 'xargs', 'rtk', 'stdbuf', 'winpty', 'then', 'do',
+  'else', 'elif', 'if', 'while', 'until', '!']);
 // Options de ces préfixes suivies d'une valeur, comme `sudo -u nom git ...`.
 const PREFIX_WITH_VALUE = new Set(['-u', '-g', '-n', '-k', '-s', '-I', '-P', '-L', '-d', '-C']);
 const GLOBAL_WITH_VALUE = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--exec-path', '--config-env']);
@@ -181,7 +183,7 @@ function judge({ sub, args, dir }) {
     case 'checkout':
       // `git checkout nom` change de branche, sauf si ce nom est un fichier : il est alors écrasé.
       if (short('f') || long('--force', '--f') || args.some(isBroad) || (stop !== -1 && stop < args.length - 1)
-        || (!short('b') && !short('B') && options.some((a) => !a.startsWith('-') && fs.existsSync(path.resolve(dir, a))))) {
+        || (!short('b') && !short('B') && options.some((a) => !a.startsWith('-') && (/[*?]/.test(a) || fs.existsSync(path.resolve(dir, a)))))) {
         return ask("Ce git checkout efface les changements qui ne sont pas dans un commit.");
       }
       return null;
@@ -204,11 +206,24 @@ function judge({ sub, args, dir }) {
   }
 }
 
+// Suit un changement de dossier : `cd src && git checkout a.js` vise src/a.js.
+function changeDir(words, dir) {
+  if (!/^(cd|chdir|pushd|sl|set-location|push-location)$/i.test(words[0])) return dir;
+  let to = words.slice(1).find((w) => !w.startsWith('-'));
+  if (!to) return dir;
+  to = to.replace(/^~(?=$|[\\/])/, () => os.homedir());
+  // Sous Windows, Git Bash écrit C:\x sous la forme /c/x.
+  if (process.platform === 'win32') to = to.replace(/^\/([A-Za-z])(?=$|\/)/, '$1:/');
+  return path.resolve(dir, to);
+}
+
 // Un refus l'emporte sur une demande d'accord.
 function check(command, powershell, cwd) {
   let result = null;
+  let dir = cwd;
   for (const words of splitCommands(stripText(command, powershell), powershell)) {
-    const git = parseGit(words, cwd);
+    dir = changeDir(words, dir);
+    const git = parseGit(words, dir);
     const found = git && judge(git);
     if (found?.decision === 'deny') return found;
     result = result ?? found;

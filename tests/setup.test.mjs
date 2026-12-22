@@ -316,6 +316,14 @@ describe('setup', { concurrency: 4 }, () => {
     assert.equal(json(dir).model, 'sonnet');
   });
 
+  test('nomme le fichier quand un dossier occupe sa place', async () => {
+    const dir = home({ 'settings.json/a.txt': 'x' });
+    const r = await setup(dir, '--yes');
+    assert.equal(r.code, 1);
+    assert.match(r.out, /settings\.json est un dossier/);
+    assert.deepEqual(snapshot(dir), { 'settings.json/a.txt': 'x' });
+  });
+
   test('accepte un dossier au nom inhabituel', async () => {
     const dir = path.join(home(), "a $& $1 é'b");
     await ok(dir);

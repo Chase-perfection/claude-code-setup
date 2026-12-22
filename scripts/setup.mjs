@@ -37,6 +37,7 @@ const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
 const readIf = (file) => {
   try { return fs.readFileSync(file); } catch (e) {
     if (e.code === 'ENOENT' || e.code === 'ENOTDIR') return null;
+    if (e.code === 'EISDIR') fail(`${file} est un dossier, alors qu'un fichier est attendu. Rien n'a été modifié.`);
     throw e;
   }
 };

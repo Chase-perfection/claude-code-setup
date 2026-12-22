@@ -38,8 +38,10 @@ const blocked = [
   'echo $((1 << n))\ngit push -f', '{ git push -f; }', 'git commit -m "$(cat <<\'EOF\'\ntexte\nEOF\n)" && git push -f',
   'git push && git push -f', 'git -C $(pwd) push -f', 'git -C `pwd` push -f', 'echo "`git push -f`"',
   'git push origin $(git branch --show-current) --force', 'echo $(echo ")") && git push -f', 'x=$(git push -f)',
+  'until git push -f; do sleep 1; done', 'stdbuf -oL git push -f',
 ];
 const asked = [
+  'cd src && git checkout a.js', 'cd src; cd .. && git checkout package.txt', 'git checkout src/*.js',
   'git -C $(pwd) push', 'git push origin "$(git branch --show-current)"',
   'git checkout stash@{0} -- package.txt', 'git checkout HEAD@{1} -- package.txt', 'git stash drop stash@{0}',
   'git add -A', 'git add --all', 'git add .', 'git add ./', 'git add -Av', 'git add -- .', 'git add "."', 'git add --al',
@@ -59,6 +61,7 @@ const allowed = [
   'git switch -c x', 'git stash', 'git stash pop', 'git commit -m "explain git push --force"', "echo 'git reset --hard'",
   'grep -r "git add ." docs', "git commit -F - <<'EOF'\ngit push --force\nEOF", '# git push --force', 'git show HEAD@{1}', 'git log $(git merge-base main HEAD)',
   "echo '$(git push -f)'", 'git add $(git diff --name-only)',
+  'cd src && git checkout main', 'cd src && git checkout package.txt', "cat <<'FIN-MSG'\ngit push --force\nFIN-MSG",
   'git commit -m "$(cat <<\'EOF\'\ngit push --force (non)\nEOF\n)"', 'npm test', '', 'git',
 ];
 
