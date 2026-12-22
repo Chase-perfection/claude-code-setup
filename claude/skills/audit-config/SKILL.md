@@ -38,6 +38,7 @@ Relis les pages officielles avant de juger : [permissions](https://code.claude.c
 - **Autorisation trop large :** `Bash(*)`, `Bash(git *)`, un interpréteur ou un lanceur (`python *`, `npx *`, `bash -c *`), un dossier personnel entier, un mode de départ sans confirmation.
 - **Hook cassé ou risqué :** script absent, `matcher` en minuscules ou en tableau, sortie avec le code 1 au lieu de 2 pour bloquer, panne qui laisse tout passer (voir `onFailure`), commande qui télécharge ou envoie des données.
 - **Serveurs MCP et extensions :** clé écrite en clair, surtout dans un fichier suivi par git (`git ls-files`), approbation automatique de tous les serveurs du projet, source inconnue, version non fixée.
+- **Mode auto mal décrit :** dans `autoMode`, une liste sans `"$defaults"` remplace les valeurs d'origine, et des règles de blocage peuvent être perdues. Dans les réglages personnels, la description d'un seul projet s'applique à tous. Compare `claude auto-mode defaults` et `claude auto-mode config`, qui ne modifient rien ([documentation](https://code.claude.com/docs/en/auto-mode-config.md)).
 - **Réglages en conflit :** un réglage du projet qui affaiblit celui de l'utilisateur.
 
 ## 4. Preuve

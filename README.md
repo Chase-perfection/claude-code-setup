@@ -6,6 +6,23 @@ Ce dépôt est un projet personnel. Ce n'est pas l'extension d'Anthropic du mêm
 
 ![Six outils accrochés à un panneau d'atelier. Seule la hache est derrière une grille fermée par un cadenas.](docs/atelier.jpg)
 
+## Auditer votre configuration sans rien installer
+
+Vous avez déjà une configuration ? Commencez par là : vous saurez ce qui manque avant de changer quoi que ce soit. Sinon, passez à [l'installation](#installer-avec-une-ia).
+
+Collez ce bloc dans Claude Code, depuis l'un de vos projets :
+
+```text
+Audite ma configuration Claude Code sans rien modifier, et réponds-moi en français.
+
+1. Vérifie que git et Node.js 20 ou plus récent sont installés. Sinon, dis-moi quoi faire et arrête-toi.
+2. Clone https://github.com/Chase-perfection/claude-code-setup dans un nouveau dossier temporaire. N'installe rien et ne lance pas son installeur.
+3. Lis en entier claude/skills/audit-config/SKILL.md et claude/skills/audit-config/inventaire.mjs. Signale-moi ce qui te paraît risqué, puis attends mon accord.
+4. Après mon accord, suis SKILL.md depuis mon projet actuel.
+```
+
+L'audit cherche les protections qui n'en sont pas : une interdiction mal écrite, un hook cassé, une clé écrite en clair. Il essaie de lire des fichiers qui n'existent pas, donc jamais vos secrets, et masque les valeurs sensibles qu'il reconnaît. Il complète les outils d'Anthropic sans les remplacer : `/doctor` contrôle l'installation et `/doctor prompt-audit` vos consignes.
+
 ## Installer avec une IA
 
 Copiez tout le bloc ci-dessous et collez-le dans Claude Code :
@@ -51,21 +68,6 @@ cd claude-code-setup
 L'installeur montre ce qu'il va changer et demande votre accord avant de toucher à quoi que ce soit. Répondez `o` pour accepter, puis redémarrez Claude Code.
 
 Pour voir les changements sans rien installer, ajoutez `-DryRun` sous Windows, ou `--dry-run` sous macOS et Linux.
-
-## Auditer votre configuration sans rien installer
-
-Vous avez déjà une configuration ? Collez ce bloc dans Claude Code, depuis l'un de vos projets :
-
-```text
-Audite ma configuration Claude Code sans rien modifier, et réponds-moi en français.
-
-1. Vérifie que git et Node.js 20 ou plus récent sont installés. Sinon, dis-moi quoi faire et arrête-toi.
-2. Clone https://github.com/Chase-perfection/claude-code-setup dans un nouveau dossier temporaire. N'installe rien et ne lance pas son installeur.
-3. Lis en entier claude/skills/audit-config/SKILL.md et claude/skills/audit-config/inventaire.mjs. Signale-moi ce qui te paraît risqué, puis attends mon accord.
-4. Après mon accord, suis SKILL.md depuis mon projet actuel.
-```
-
-L'audit cherche les protections qui n'en sont pas : une interdiction mal écrite, un hook cassé, une clé écrite en clair. Il essaie de lire des fichiers qui n'existent pas, donc jamais vos secrets, et masque les valeurs sensibles qu'il reconnaît. Il complète les outils d'Anthropic sans les remplacer : `/doctor` contrôle l'installation et `/doctor prompt-audit` vos consignes.
 
 ## Mettre à jour
 
