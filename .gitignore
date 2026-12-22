@@ -1,0 +1,16 @@
+# Secrets
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*-token
+.credentials.json
+settings.local.json
+
+# Your own list of words that must never be published (read by scripts/check.mjs)
+.private-terms
+
+# Noise
+node_modules/
+.DS_Store

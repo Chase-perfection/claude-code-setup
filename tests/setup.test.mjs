@@ -1,0 +1,221 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { after, describe, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'ia setup ')); // the space is deliberate
+after(() => fs.rmSync(temp, { recursive: true, force: true }));
+
+let n = 0;
+function home(files = {}) {
+  const dir = path.join(temp, `home${++n}`, '.claude');
+  fs.mkdirSync(dir, { recursive: true });
+  for (const [rel, text] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
+    fs.writeFileSync(path.join(dir, rel), text);
+  }
+  return dir;
+}
+// HOME points into the temporary folder too, so a mistake cannot reach the real one.
+const env = { ...process.env, HOME: temp, USERPROFILE: temp, CLAUDE_CONFIG_DIR: path.join(temp, 'default') };
+function run(command, args) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(command, args, { env, stdio: ['ignore', 'pipe', 'pipe'] });
+    let out = '';
+    child.stdout.on('data', (d) => { out += d; });
+    child.stderr.on('data', (d) => { out += d; });
+    child.on('error', reject);
+    child.on('close', (code) => resolve({ code, out }));
+  });
+}
+const setup = (dir, ...args) => run(process.execPath, [path.join(root, 'scripts/setup.mjs'), '--target', dir, ...args]);
+const ok = async (dir, ...args) => { const r = await setup(dir, '--yes', ...args); assert.equal(r.code, 0, r.out); return r.out; };
+const read = (dir, rel) => fs.readFileSync(path.join(dir, rel), 'utf8');
+const json = (dir) => JSON.parse(read(dir, 'settings.json'));
+// Every file except our own state and backups.
+function snapshot(dir) {
+  return Object.fromEntries(fs.readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile())
+    .map((e) => path.relative(dir, path.join(e.parentPath ?? e.path, e.name)).split(path.sep).join('/'))
+    .filter((f) => !f.startsWith('ia-setup/')).sort().map((f) => [f, read(dir, f)]));
+}
+
+const MINE = {
+  '.credentials.json': '{"do-not":"touch"}',
+  'CLAUDE.md': '# Mine\r\n\r\nAlways use tabs.',
+  'settings.json': JSON.stringify({
+    model: 'opus',
+    permissions: { allow: ['Bash(npm test *)'], deny: ['Read(//**/.env)', 'WebFetch'] },
+    hooks: { PreToolUse: [{ matcher: 'Edit', hooks: [{ type: 'command', command: 'echo hi' }] }], Stop: [{ hooks: [] }] },
+  }, null, 4),
+  'skills/mine/SKILL.md': 'my skill',
+};
+
+describe('setup', { concurrency: 4 }, () => {
+  test('installs into an empty folder, then uninstalls to nothing', async () => {
+    const dir = home();
+    await ok(dir);
+    const hook = json(dir).hooks.PreToolUse[0].hooks[0];
+    assert.equal(hook.command, 'node');
+    assert.ok(path.isAbsolute(hook.args[0]) && fs.existsSync(hook.args[0]));
+    assert.doesNotMatch(read(dir, 'settings.json'), /\{\{/);
+    await ok(dir, '--uninstall');
+    assert.deepEqual(snapshot(dir), {});
+  });
+
+  test('merges with existing settings and keeps every user value', async () => {
+    const dir = home(MINE);
+    await ok(dir);
+    const s = json(dir);
+    const before = JSON.parse(MINE['settings.json']);
+    assert.equal(s.model, 'opus');
+    assert.deepEqual(s.permissions.allow, before.permissions.allow);
+    assert.deepEqual(s.permissions.deny.slice(0, 2), before.permissions.deny);
+    assert.equal(s.permissions.deny.filter((r) => r === 'Read(//**/.env)').length, 1);
+    assert.deepEqual(s.hooks.PreToolUse[0], before.hooks.PreToolUse[0]);
+    assert.equal(s.hooks.PreToolUse.length, 2);
+    assert.match(read(dir, 'settings.json'), /\n {4}"model"/);
+    assert.ok(read(dir, 'CLAUDE.md').startsWith(MINE['CLAUDE.md']));
+    assert.doesNotMatch(read(dir, 'CLAUDE.md'), /[^\r]\n/);
+    assert.equal(read(dir, '.credentials.json'), MINE['.credentials.json']);
+  });
+
+  test('a second run changes nothing', async () => {
+    const dir = home(MINE);
+    await ok(dir, '--with', 'rtk');
+    const first = snapshot(dir);
+    assert.match(await ok(dir), /Already up to date/);
+    assert.deepEqual(snapshot(dir), first);
+    assert.equal(fs.readdirSync(path.join(dir, 'ia-setup/backups')).length, 1);
+  });
+
+  test('restore brings back the exact bytes', async () => {
+    const dir = home(MINE);
+    await ok(dir);
+    await ok(dir, '--with', 'rtk,compact-subagent');
+    await ok(dir, '--restore');
+    assert.deepEqual(snapshot(dir), MINE);
+    assert.match(await ok(dir), /Done/); // and it can be installed again
+  });
+
+  test('uninstall removes only our additions and keeps later user changes', async () => {
+    const dir = home(MINE);
+    await ok(dir);
+    const s = json(dir);
+    s.permissions.deny.push('Read(//later)');
+    fs.writeFileSync(path.join(dir, 'settings.json'), JSON.stringify(s, null, 4));
+    fs.appendFileSync(path.join(dir, 'CLAUDE.md'), 'Added later.\r\n');
+    await ok(dir, '--uninstall');
+    const want = JSON.parse(MINE['settings.json']);
+    want.permissions.deny.push('Read(//later)');
+    assert.deepEqual(json(dir), want);
+    assert.equal(read(dir, 'CLAUDE.md'), `${MINE['CLAUDE.md']}Added later.\r\n`);
+    assert.deepEqual(Object.keys(snapshot(dir)), Object.keys(MINE).sort());
+  });
+
+  test('packs are off by default, remembered, and removable', async () => {
+    const dir = home();
+    await ok(dir);
+    assert.ok(!('hooks/ia-setup/rtk-rewrite.cjs' in snapshot(dir)));
+    await ok(dir, '--with', 'rtk');
+    assert.match(await ok(dir), /Already up to date/);
+    assert.equal(json(dir).hooks.PreToolUse.length, 2);
+    await ok(dir, '--without', 'rtk');
+    assert.equal(json(dir).hooks.PreToolUse.length, 1);
+    assert.ok(!('hooks/ia-setup/rtk-rewrite.cjs' in snapshot(dir)));
+  });
+
+  test('never overwrites a file the user owns or edited', async () => {
+    const skill = 'skills/publish-check/SKILL.md';
+    const dir = home({ [skill]: 'my own' });
+    assert.match(await ok(dir), /left alone/);
+    assert.equal(read(dir, skill), 'my own');
+    const hook = path.join(dir, 'hooks/ia-setup/git-guard.cjs');
+    fs.appendFileSync(hook, '// edited');
+    assert.match((await setup(dir, '--yes', '--uninstall')).out, /left in place/);
+    assert.ok(fs.existsSync(hook));
+    assert.equal(read(dir, skill), 'my own');
+  });
+
+  test('updates rules and files that changed between versions', async () => {
+    const dir = home();
+    await ok(dir);
+    // Pretend an older version had shipped one more rule and one more file.
+    const stateFile = path.join(dir, 'ia-setup/state.json');
+    const state = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
+    const s = json(dir);
+    s.permissions.deny.push('Old(rule)');
+    state.settings.items.push({ path: ['permissions', 'deny'], list: true, value: 'Old(rule)' });
+    fs.writeFileSync(path.join(dir, 'settings.json'), JSON.stringify(s, null, 2));
+    fs.writeFileSync(stateFile, JSON.stringify(state));
+    await ok(dir);
+    assert.ok(!json(dir).permissions.deny.includes('Old(rule)'));
+  });
+
+  test('stops without changing anything when it cannot be sure', async () => {
+    for (const files of [{ 'settings.json': '{ // comment\n}' }, { 'settings.json': '[]' }, { 'settings.json': '{"permissions":{"deny":"x"}}' }, { 'CLAUDE.md': '<!-- ia-setup:start -->\nno end' }]) {
+      const dir = home(files);
+      const r = await setup(dir, '--yes');
+      assert.equal(r.code, 1, r.out);
+      assert.match(r.out, /nothing was changed/);
+      assert.deepEqual(snapshot(dir), files);
+    }
+  });
+
+  test('dry run and a missing terminal change nothing', async () => {
+    const dir = home(MINE);
+    assert.match((await setup(dir, '--dry-run')).out, /Dry run/);
+    assert.equal((await setup(dir)).code, 1);
+    assert.deepEqual(snapshot(dir), MINE);
+    assert.ok(!fs.existsSync(path.join(dir, 'ia-setup')));
+  });
+
+  test('explains unknown packs and guides', async () => {
+    assert.match((await setup(home(), '--with', 'nope')).out, /Unknown pack/);
+    assert.match((await setup(home(), '--with', 'ruflo')).out, /is a guide/);
+  });
+
+  test('writes through a symlink', { skip: process.platform === 'win32' }, async () => {
+    const dir = home({ 'dotfiles.json': '{}' });
+    fs.symlinkSync(path.join(dir, 'dotfiles.json'), path.join(dir, 'settings.json'));
+    await ok(dir);
+    assert.ok(fs.lstatSync(path.join(dir, 'settings.json')).isSymbolicLink());
+    assert.ok(JSON.parse(read(dir, 'dotfiles.json')).permissions);
+  });
+
+  // install.ps1 or install.sh, with options given as [Windows, elsewhere] pairs.
+  const win = process.platform === 'win32';
+  const launch = async (dir, ...options) => {
+    const args = options.flatMap((o) => o[win ? 0 : 1]);
+    const r = await (win
+      ? run('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(root, 'install.ps1'), '-Target', dir, ...args])
+      : run('sh', [path.join(root, 'install.sh'), '--target', dir, ...args]));
+    assert.equal(r.code, 0, r.out);
+    return r.out;
+  };
+  const YES = ['-Yes', '--yes'];
+
+  test('launcher: installs packs', async () => {
+    const dir = home(MINE);
+    await launch(dir, YES, [['-With', 'rtk,compact-subagent'], ['--with', 'rtk,compact-subagent']]);
+    assert.ok('agents/general-purpose.md' in snapshot(dir));
+    assert.ok('hooks/ia-setup/rtk-rewrite.cjs' in snapshot(dir));
+  });
+  test('launcher: restores', async () => {
+    const dir = home(MINE);
+    await ok(dir);
+    await launch(dir, YES, ['-Restore', '--restore']);
+    assert.deepEqual(snapshot(dir), MINE);
+  });
+  test('launcher: uninstalls', async () => {
+    const dir = home(MINE);
+    await ok(dir);
+    await launch(dir, YES, ['-Uninstall', '--uninstall']);
+    assert.deepEqual(json(dir), JSON.parse(MINE['settings.json']));
+    assert.deepEqual(Object.keys(snapshot(dir)), Object.keys(MINE).sort());
+  });
+  test('launcher: lists packs', async () => assert.match(await launch(home(), ['-List', '--list']), /compact-subagent/));
+});
