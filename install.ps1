@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Installer for Windows (PowerShell 5.1 or newer). Same options as install.sh.
+  Installeur pour Windows (PowerShell 5.1 ou plus). Aide : .\install.ps1 -Help
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File .\install.ps1 -DryRun
 #>
@@ -22,12 +22,12 @@ $ErrorActionPreference = 'Stop'
 
 $node = Get-Command node -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
 if (-not $node) {
-    Write-Host 'Node.js 20 or newer is required: https://nodejs.org'
+    Write-Host 'Il faut Node.js 20 ou plus : https://nodejs.org'
     exit 1
 }
 $version = (& $node.Source -v)
 if ([int]($version.TrimStart('v').Split('.')[0]) -lt 20) {
-    Write-Host "Node.js 20 or newer is required, found $version."
+    Write-Host "Il faut Node.js 20 ou plus. Votre version : $version. Voir : https://nodejs.org"
     exit 1
 }
 

@@ -46,7 +46,7 @@ cd claude-code-setup
 ./install.sh
 ```
 
-L'installeur montre ce qu'il va changer et demande votre accord avant de toucher à quoi que ce soit. Répondez `o` pour accepter, puis redémarrez Claude Code. Ses messages sont en anglais.
+L'installeur montre ce qu'il va changer et demande votre accord avant de toucher à quoi que ce soit. Répondez `o` pour accepter, puis redémarrez Claude Code.
 
 Pour voir les changements sans rien installer, ajoutez `-DryRun` sous Windows, ou `--dry-run` sous macOS et Linux.
 

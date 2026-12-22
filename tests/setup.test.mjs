@@ -87,7 +87,7 @@ describe('setup', { concurrency: 4 }, () => {
     const dir = home(MINE);
     await ok(dir, '--with', 'rtk');
     const first = snapshot(dir);
-    assert.match(await ok(dir), /Already up to date/);
+    assert.match(await ok(dir), /déjà à jour/);
     assert.deepEqual(snapshot(dir), first);
     assert.equal(fs.readdirSync(path.join(dir, 'ia-setup/backups')).length, 1);
   });
@@ -98,7 +98,7 @@ describe('setup', { concurrency: 4 }, () => {
     await ok(dir, '--with', 'rtk,compact-subagent');
     await ok(dir, '--restore');
     assert.deepEqual(snapshot(dir), MINE);
-    assert.match(await ok(dir), /Done/); // and it can be installed again
+    assert.match(await ok(dir), /Terminé/); // and it can be installed again
   });
 
   test('uninstall removes only our additions and keeps later user changes', async () => {
@@ -121,7 +121,7 @@ describe('setup', { concurrency: 4 }, () => {
     await ok(dir);
     assert.ok(!('hooks/ia-setup/rtk-rewrite.cjs' in snapshot(dir)));
     await ok(dir, '--with', 'rtk');
-    assert.match(await ok(dir), /Already up to date/);
+    assert.match(await ok(dir), /déjà à jour/);
     assert.equal(json(dir).hooks.PreToolUse.length, 2);
     await ok(dir, '--without', 'rtk');
     assert.equal(json(dir).hooks.PreToolUse.length, 1);
@@ -131,11 +131,11 @@ describe('setup', { concurrency: 4 }, () => {
   test('never overwrites a file the user owns or edited', async () => {
     const skill = 'skills/publish-check/SKILL.md';
     const dir = home({ [skill]: 'my own' });
-    assert.match(await ok(dir), /left alone/);
+    assert.match(await ok(dir), /reste donc tel quel/);
     assert.equal(read(dir, skill), 'my own');
     const hook = path.join(dir, 'hooks/ia-setup/git-guard.cjs');
     fs.appendFileSync(hook, '// edited');
-    assert.match((await setup(dir, '--yes', '--uninstall')).out, /left in place/);
+    assert.match((await setup(dir, '--yes', '--uninstall')).out, /est donc conservé/);
     assert.ok(fs.existsSync(hook));
     assert.equal(read(dir, skill), 'my own');
   });
@@ -160,22 +160,22 @@ describe('setup', { concurrency: 4 }, () => {
       const dir = home(files);
       const r = await setup(dir, '--yes');
       assert.equal(r.code, 1, r.out);
-      assert.match(r.out, /nothing was changed/);
+      assert.match(r.out, /rien n'a été modifié/);
       assert.deepEqual(snapshot(dir), files);
     }
   });
 
   test('dry run and a missing terminal change nothing', async () => {
     const dir = home(MINE);
-    assert.match((await setup(dir, '--dry-run')).out, /Dry run/);
+    assert.match((await setup(dir, '--dry-run')).out, /Simulation/);
     assert.equal((await setup(dir)).code, 1);
     assert.deepEqual(snapshot(dir), MINE);
     assert.ok(!fs.existsSync(path.join(dir, 'ia-setup')));
   });
 
   test('explains unknown packs and guides', async () => {
-    assert.match((await setup(home(), '--with', 'nope')).out, /Unknown pack/);
-    assert.match((await setup(home(), '--with', 'ruflo')).out, /is a guide/);
+    assert.match((await setup(home(), '--with', 'nope')).out, /pack inconnu/);
+    assert.match((await setup(home(), '--with', 'ruflo')).out, /est un guide/);
   });
 
   test('writes through a symlink', { skip: process.platform === 'win32' }, async () => {
