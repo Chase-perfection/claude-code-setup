@@ -38,7 +38,7 @@ const blocked = [
   'echo $((1 << n))\ngit push -f', '{ git push -f; }', 'git commit -m "$(cat <<\'EOF\'\ntexte\nEOF\n)" && git push -f',
   'git push && git push -f', 'git -C $(pwd) push -f', 'git -C `pwd` push -f', 'echo "`git push -f`"',
   'git push origin $(git branch --show-current) --force', 'echo $(echo ")") && git push -f', 'x=$(git push -f)',
-  'until git push -f; do sleep 1; done', 'stdbuf -oL git push -f',
+  'rm -rf build && git push -f', 'until git push -f; do sleep 1; done', 'stdbuf -oL git push -f',
 ];
 const asked = [
   'cd src && git checkout a.js', 'cd src; cd .. && git checkout package.txt', 'git checkout src/*.js',
@@ -53,7 +53,14 @@ const asked = [
   'git checkout -- .', 'git checkout .', 'git checkout -- a.js', 'git checkout -f main', 'git switch --discard-changes main',
   'git stash drop', 'git stash clear', 'git branch -D x', 'git branch -d -f x', 'git branch --delete --force x',
 ];
+asked.push(
+  'rm a.txt', 'rm -rf Photos', '/bin/rm -rf x', 'sudo rm x', 'FOO=1 rm x', 'cd x && rm -f *.jpg', 'unlink a', 'shred -u a',
+  'echo "$(rm x)"', 'ls | xargs rm', 'ls | xargs -I {} rm {}', 'find . -name "*.jpg" -delete', 'find . -exec rm {} \\;',
+  'find . -type f -execdir /bin/rm -f {} +', 'for f in *; do rm "$f"; done', 'cmd //c "rd /s /q Photos"', 'cmd.exe /c del a.txt',
+);
 const allowed = [
+  'rmdir vide', 'echo rm x', 'git rm --cached a.txt', 'npm rm lodash', 'docker rm x', 'git commit -m "rm -rf x"', 'grep -r "rm -rf" .',
+  'find . -name rm', 'find . -exec grep rm {} \\;', 'cmd //c dir', 'cmd /c "echo del"', 'ls del', "cat <<'EOF'\nrm -rf x\nEOF",
   'git reset --soft HEAD~1', 'git reset file.txt', 'git add src/a.js .gitignore', 'git add -A src/app', 'git add ../lib/a.js',
   'git add -n .', 'git add --dry-run -A', 'git add -p', 'git add -u', 'git status', 'git log --all', 'git branch --force x',
   'git branch -d x', 'git clean -n', 'git restore --staged a.js', 'git restore -S .', 'git checkout main', 'git checkout -b x', 'git checkout -b src',
@@ -86,6 +93,15 @@ describe('git-guard', { concurrency: 8 }, () => {
       assert.match((await run(guard, call(c, 'PowerShell'))).out, /"deny"/, c);
     }
     assert.equal((await run(guard, call("git commit -m @'\ngit push --force\n'@", 'PowerShell'))).out, '');
+  });
+  test('suppressions en PowerShell', async () => {
+    for (const c of ['Remove-Item x', 'remove-item -Recurse -Force x', 'ri x', 'del x', 'erase x', 'rd x', 'rmdir x', 'rm x', 'Clear-RecycleBin -Force',
+      'Get-ChildItem *.jpg | Remove-Item', 'Get-ChildItem | ForEach-Object { Remove-Item $_ }', 'if (Test-Path x) { Remove-Item x }', 'cmd /c "rmdir /s /q x"', 'cmd /c rd/s x', 'cmd /s /c "cd x && del a"']) {
+      assert.match((await run(guard, call(c, 'PowerShell'))).out, /"ask"/, c);
+    }
+    for (const c of ['Get-ChildItem x', 'Write-Output "Remove-Item x"', 'Get-Help Remove-Item', 'New-Item del', 'cmd /c dir']) {
+      assert.equal((await run(guard, call(c, 'PowerShell'))).out, '', c);
+    }
   });
   test('ne bloque rien si les données reçues sont invalides', async () => {
     for (const other of ['{}', { tool_name: 'Bash' }, { tool_name: 'Bash', tool_input: { command: 5 } }, { tool_name: 'Read', tool_input: { command: 'git push -f' } }]) {

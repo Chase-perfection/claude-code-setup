@@ -1,13 +1,14 @@
 // Hook PreToolUse pour Bash et PowerShell.
 // Refuse l'envoi forcé et `git reset --hard`. Demande votre accord avant un push, un ajout
 // global ou forcé, et avant les commandes qui effacent du travail (clean, restore, checkout
-// de fichiers, stash drop, branch -D, etc.). Les règles de settings.json couvrent
-// l'écriture habituelle ; ce script couvre les autres, comme `git -C dir push -uf` ou
-// `git push origin +main`.
+// de fichiers, stash drop, branch -D, etc.) ou des fichiers (rm, Remove-Item, del,
+// find -delete, etc.). Les règles de settings.json couvrent l'écriture habituelle ; ce script
+// couvre les autres, comme `git -C dir push -uf` ou `git push origin +main`.
 //
 // C'est un garde-fou, pas une barrière de sécurité : `bash -c "..."` ou un script peuvent
-// encore appeler git. S'il tombe en panne, Claude Code le signale et exécute la commande selon
-// ses autorisations habituelles, sauf si vous ajoutez "onFailure": "block" à ce hook.
+// encore appeler git ou supprimer des fichiers. S'il tombe en panne, Claude Code le signale et
+// exécute la commande selon ses autorisations habituelles, sauf si vous ajoutez
+// "onFailure": "block" à ce hook.
 'use strict';
 
 const fs = require('node:fs');
@@ -117,20 +118,51 @@ const PREFIXES = new Set(['sudo', 'command', 'builtin', 'exec', 'env', 'time', '
 const PREFIX_WITH_VALUE = new Set(['-u', '-g', '-n', '-k', '-s', '-I', '-P', '-L', '-d', '-C']);
 const GLOBAL_WITH_VALUE = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--exec-path', '--config-env']);
 
-// Rend { sub, args, dir } si les mots forment un appel à git, sinon null.
-function parseGit(words, cwd) {
-  let i = 0;
-  let dir = cwd;
+// Rend le nom d'un programme sans son dossier ni `.exe` : `/bin/rm` donne `rm`.
+const baseName = (word) => word.replace(/^.*[\\/]/, '').replace(/\.exe$/i, '').toLowerCase();
+
+// Rend la position du programme s'il fait partie de `names`, après d'éventuels préfixes, sinon -1.
+function findProgram(words, names) {
   let prefixed = false;
-  for (; i < words.length; i++) {
-    const w = words[i];
-    if (/^(.*[\\/])?git(\.exe)?$/i.test(w)) break;
+  for (const [i, w] of words.entries()) {
+    if (names.has(baseName(w))) return i;
     if (PREFIXES.has(w)) { prefixed = true; continue; }
     if (/^\w+=/.test(w)) continue;
     // Options, valeurs et durées d'un préfixe, comme `timeout -k 5 30s git ...`.
     if (prefixed && (/^(-.*|\d+[smhd]?)$/.test(w) || PREFIX_WITH_VALUE.has(words[i - 1]))) continue;
-    return null;
+    return -1;
   }
+  return -1;
+}
+
+const GIT = new Set(['git']);
+// Le `rmdir` de Bash ne supprime que des dossiers vides : il est permis. Celui de Windows
+// peut supprimer tout leur contenu.
+const DELETE_BASH = new Set(['rm', 'unlink', 'shred']);
+const DELETE_CMD = new Set(['del', 'erase', 'rd', 'rmdir']);
+const DELETE_POWERSHELL = new Set(['remove-item', 'ri', 'rm', 'clear-recyclebin', ...DELETE_CMD]);
+const CMD = new Set(['cmd']);
+const FIND = new Set(['find']);
+
+// Dit si les mots forment une commande qui supprime des fichiers.
+function deletesFiles(words, powershell) {
+  if (findProgram(words, powershell ? DELETE_POWERSHELL : DELETE_BASH) !== -1) return true;
+  // `cmd /c del x`, ou `cmd //c "rd /s x"` depuis Git Bash.
+  const cmd = findProgram(words, CMD);
+  if (cmd !== -1) {
+    const line = words.slice(cmd + 1).join(' ').replace(/^(\/+\w(:\w+)?\s+)+/, '');
+    return line.split(/&+|\|+/).some((part) => DELETE_CMD.has(part.trim().split(/[\s/]/)[0].toLowerCase()));
+  }
+  const find = findProgram(words, FIND);
+  return find !== -1 && words.slice(find + 1).some((w, i, rest) => w === '-delete'
+    || (/^-(exec|ok)(dir)?$/.test(w) && findProgram(rest.slice(i + 1), DELETE_BASH) !== -1));
+}
+
+// Rend { sub, args, dir } si les mots forment un appel à git, sinon null.
+function parseGit(words, cwd) {
+  let i = findProgram(words, GIT);
+  if (i === -1) return null;
+  let dir = cwd;
   for (i++; i < words.length && words[i].startsWith('-'); i++) {
     if (words[i] === '-C' && words[i + 1]) dir = path.resolve(dir, words[i + 1]);
     if (GLOBAL_WITH_VALUE.has(words[i])) i++;
@@ -224,7 +256,9 @@ function check(command, powershell, cwd) {
   for (const words of splitCommands(stripText(command, powershell), powershell)) {
     dir = changeDir(words, dir);
     const git = parseGit(words, dir);
-    const found = git && judge(git);
+    const found = git ? judge(git)
+      : deletesFiles(words, powershell) ? ask("Cette commande supprime définitivement des fichiers, sans passer par la corbeille.")
+        : null;
     if (found?.decision === 'deny') return found;
     result = result ?? found;
   }

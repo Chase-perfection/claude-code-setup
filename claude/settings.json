@@ -110,6 +110,7 @@
       "PowerShell(git reset * --hard *)"
     ],
     "ask": [
+      "Bash(rm *)",
       "Bash(git push *)",
       "Bash(gh pr create *)",
       "Bash(gh pr merge *)",
@@ -120,6 +121,7 @@
       "Bash(git add -A)",
       "Bash(git add --all)",
       "Bash(git add .)",
+      "PowerShell(Remove-Item *)",
       "PowerShell(git push *)",
       "PowerShell(gh pr create *)",
       "PowerShell(gh pr merge *)",

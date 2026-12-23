@@ -89,7 +89,9 @@ export function runChecks(root = ROOT) {
   for (const rule of deny.filter((r) => r.startsWith('Read('))) {
     if (!deny.includes(rule.replace('Read(', 'Edit('))) report(file, `règle Edit manquante pour ${rule}`);
   }
-  for (const t of ['Bash', 'PowerShell']) if (!ask.includes(`${t}(git push *)`)) report(file, `règle ask manquante : ${t}(git push *)`);
+  for (const rule of ['Bash(git push *)', 'PowerShell(git push *)', 'Bash(rm *)', 'PowerShell(Remove-Item *)']) {
+    if (!ask.includes(rule)) report(file, `règle ask manquante : ${rule}`);
+  }
   if (read('claude/CLAUDE.md').split('\n').length > 40) report('claude/CLAUDE.md', 'doit rester sous 40 lignes');
   return { problems, count: files.length, terms: terms.length };
 }
