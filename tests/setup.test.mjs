@@ -57,12 +57,13 @@ const MINE = {
 describe('setup', { concurrency: 4 }, () => {
   test('installe dans un dossier vide, puis retire tout', async () => {
     const dir = home();
-    await ok(dir);
+    assert.match(await ok(dir), /Tapez ensuite \/bienvenue/);
+    assert.ok(fs.existsSync(path.join(dir, 'skills/bienvenue/SKILL.md')));
     const hook = json(dir).hooks.PreToolUse[0].hooks[0];
     assert.equal(hook.command, 'node');
     assert.ok(path.isAbsolute(hook.args[0]) && fs.existsSync(hook.args[0]));
     assert.doesNotMatch(read(dir, 'settings.json'), /\{\{/);
-    await ok(dir, '--uninstall');
+    assert.doesNotMatch(await ok(dir, '--uninstall'), /Tapez ensuite \/bienvenue/);
     assert.deepEqual(snapshot(dir), {});
   });
 
@@ -280,6 +281,7 @@ describe('setup', { concurrency: 4 }, () => {
     fs.writeFileSync(path.join(dir, 'CLAUDE.md'), read(dir, 'CLAUDE.md').replace('# Règles de travail', '# Autre'));
     const out = await ok(dir);
     assert.match(out, /vous avez supprimé ce fichier/);
+    assert.doesNotMatch(out, /Tapez ensuite \/bienvenue/);
     assert.match(out, /vous avez modifié le bloc/);
     assert.ok(!fs.existsSync(path.join(dir, 'skills')));
     await ok(dir, '--uninstall');

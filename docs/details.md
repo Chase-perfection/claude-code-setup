@@ -11,6 +11,7 @@ Cette page complète le [README](../README.md), qui explique comment installer e
 | Commandes git risquées | `permissions.deny` et `permissions.ask` | L'envoi forcé et `git reset --hard` sont bloqués ; `git push`, `git clean`, l'ajout global (`git add .`) et les actions publiques (`gh pr create`, `gh pr merge`, `gh repo create`, `gh repo delete`, `npm publish`) demandent votre accord |
 | Contrôle `git-guard` | `hooks/ia-setup/` | Un script qui repère les commandes git écrites autrement, comme `git -C app push -uf`. Il demande aussi votre accord quand du travail serait effacé : `git restore`, `git checkout fichier`, `git stash drop`, `git branch -D`, etc. |
 | Suppression de fichiers | `permissions.ask` et `git-guard` | Demande votre accord avant `rm`, `unlink`, `shred`, `find -delete`, `Remove-Item`, `del`, `rd` et leurs variantes. Sans cela, le mode qui accepte les modifications (`acceptEdits`) supprime sans demander dans le dossier de travail |
+| Compétence `bienvenue` | `skills/bienvenue/` | Un assistant d'accueil : il demande ce qui vous amène et aide à faire le premier pas. Il ne se lance que si vous tapez `/bienvenue` |
 | Compétence `publish-check` | `skills/publish-check/` | Contrôle un dépôt, historique compris, avant de le rendre public |
 | Compétence `audit-config` | `skills/audit-config/` | Vérifie si les protections de votre configuration marchent vraiment, sans rien modifier. Tapez `/audit-config` pour la lancer |
 
@@ -74,6 +75,7 @@ Deux réglages existent pour des cas précis :
 Ces outils ne sont pas installés. Chaque guide explique comment les ajouter vous-même.
 
 - [playwright](../optional/playwright/README.md) : permet à Claude de piloter un navigateur.
+- [find-skills](../optional/find-skills/README.md) : des compétences adaptées à chaque projet, que `/bienvenue` peut recommander.
 - [plugins](../optional/plugins/README.md) : quelques extensions intéressantes.
 
 ## Modifier ce dépôt

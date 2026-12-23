@@ -37,10 +37,19 @@ Installe la configuration Claude Code du dépôt https://github.com/Chase-perfec
 6. Après mon accord, installe :
    - Windows : powershell -ExecutionPolicy Bypass -File ./install.ps1 -Yes
    - macOS ou Linux : ./install.sh --yes
-7. Donne-moi l'emplacement de la sauvegarde, la commande pour revenir en arrière, et rappelle-moi de redémarrer Claude Code.
+7. Donne-moi l'emplacement de la sauvegarde, la commande pour revenir en arrière, et rappelle-moi de redémarrer Claude Code, puis de taper /bienvenue.
 
 N'ouvre aucun fichier d'identifiants. N'ajoute aucun outil ni aucune extension en plus. En cas d'erreur, montre-moi le message exact et arrête-toi.
 ```
+
+## Premiers pas
+
+Après l'installation, redémarrez Claude Code et tapez `/bienvenue`. Un petit assistant vous demande ce qui vous amène, puis vous aide à faire le premier pas :
+
+- **commencer un projet**, même avec une idée vague : il propose une organisation de fichiers adaptée, par exemple pour un site web, puis avance avec vous par petites étapes jusqu'à ce qu'il soit terminé. Si une compétence externe peut vraiment aider, il la recommande et ne l'installe qu'avec votre accord ;
+- **avancer sur des fichiers que vous avez déjà** ;
+- **découvrir par curiosité**, avec une démonstration sans risque ;
+- **mieux utiliser Claude**, avec un conseil adapté à votre cas.
 
 ## Installer soi-même
 
@@ -62,7 +71,7 @@ cd claude-code-setup
 ./install.sh
 ```
 
-L'installeur montre ce qu'il va changer et demande votre accord avant de toucher à quoi que ce soit. Répondez `o` pour accepter, puis redémarrez Claude Code.
+L'installeur montre ce qu'il va changer et demande votre accord avant de toucher à quoi que ce soit. Répondez `o` pour accepter, redémarrez Claude Code, puis tapez `/bienvenue`.
 
 Pour voir les changements sans rien installer, ajoutez `-DryRun` sous Windows, ou `--dry-run` sous macOS et Linux.
 

@@ -507,6 +507,8 @@ async function main(argv) {
   else if (o.uninstall) writes.push({ rel: 'ia-setup/state.json', data: null });
   applyWrites(target, writes, backup);
   console.log(`\nTerminé. Sauvegarde : ${backup}\nRedémarrez Claude Code pour prendre en compte les changements.`);
+  // Absente si l'utilisateur a supprimé cette compétence.
+  if (action === 'install' && fs.existsSync(path.join(target, 'skills/bienvenue/SKILL.md'))) console.log('Tapez ensuite /bienvenue : un petit assistant vous aide à démarrer.');
 }
 
 main(process.argv.slice(2)).catch((e) => {
