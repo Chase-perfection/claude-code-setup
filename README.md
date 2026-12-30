@@ -1,10 +1,26 @@
 # claude-code-setup
 
-Claude Code peut lire, modifier et supprimer des fichiers sur votre ordinateur. Cette petite configuration gratuite lui apprend à **vous demander avant de faire une bêtise**. Pas besoin de savoir programmer.
+À chaque nouveau modèle d'IA, une partie de vos anciennes consignes devient inutile, et certaines peuvent même le gêner. Cette petite configuration gratuite pour Claude Code vous aide à **repérer les vieilles consignes et à garder celles qui comptent**, comme vos protections. Pas besoin de savoir programmer.
 
 ![Six outils accrochés à un panneau d'atelier. Seule la hache est derrière une grille fermée par un cadenas.](docs/atelier.jpg)
 
-## Ce que ça change pour vous
+## Trier vos vieilles consignes
+
+Vos consignes sont les textes que Claude relit pour savoir comment travailler avec vous, comme le fichier `CLAUDE.md`. Après un changement de modèle, tapez `/tri-consignes` :
+
+1. Claude lit vos consignes et les compare aux conseils officiels d'Anthropic pour le modèle que vous utilisez.
+2. Il vous dit lesquelles retirer, alléger ou garder, et pourquoi.
+3. Il ne change rien sans votre accord, et fait d'abord une copie des fichiers concernés.
+
+Anthropic propose un outil proche, `/doctor prompt-audit`, utile pour un deuxième avis. `/tri-consignes` s'adresse à tous, en mots simples, et veille à ne pas retirer vos protections.
+
+C'est un avis, pas une certitude : essayez ensuite une ou deux tâches habituelles, et remettez une consigne si le résultat est moins bon.
+
+Vous pouvez aussi [l'essayer sans rien installer](#essayer-sans-rien-installer).
+
+## Les protections à garder
+
+Claude Code peut lire, modifier et supprimer des fichiers sur votre ordinateur. Quel que soit le modèle, cette configuration lui apprend à vous demander avant de faire une bêtise.
 
 | Claude s'apprête à… | Avec cette configuration |
 |---|---|
@@ -18,7 +34,7 @@ Vos réglages actuels sont conservés, et tout peut être [retiré](#revenir-en-
 
 **Ce n'est pas une garantie.** Ces protections évitent les accidents les plus courants, pas tous. Gardez une sauvegarde de vos fichiers importants, et lisez la demande avant de dire oui.
 
-Vous avez déjà personnalisé Claude Code ? Commencez par [l'audit](#auditer-votre-configuration-sans-rien-installer), qui ne change rien.
+Vous avez déjà personnalisé Claude Code ? Commencez par [le tri ou l'audit](#essayer-sans-rien-installer), qui ne changent rien sans votre accord.
 
 ## Installer avec une IA
 
@@ -117,11 +133,26 @@ macOS et Linux :
 
 Les sauvegardes sont conservées. Pour en voir la liste : `-ListBackups` sous Windows, `--list-backups` ailleurs. Pour en choisir une : `-Restore -Backup NOM` sous Windows, `--restore NOM` ailleurs.
 
-## Auditer votre configuration sans rien installer
+## Essayer sans rien installer
 
-Pour ceux qui ont déjà une configuration : vous saurez ce qui manque avant de changer quoi que ce soit.
+Pour ceux qui ont déjà une configuration.
+
+### Trier vos vieilles consignes
 
 Collez ce bloc dans Claude Code, depuis l'un de vos projets :
+
+```text
+Trie mes vieilles consignes Claude Code sans rien modifier, et réponds-moi en français.
+
+1. Vérifie que git est installé. Sinon, dis-moi quoi faire et arrête-toi.
+2. Clone https://github.com/Chase-perfection/claude-code-setup dans un nouveau dossier temporaire. N'installe rien et ne lance pas son installeur.
+3. Lis en entier claude/skills/tri-consignes/SKILL.md. Signale-moi ce qui te paraît risqué, puis attends mon accord.
+4. Après mon accord, suis SKILL.md depuis mon projet actuel, et arrête-toi après le rapport.
+```
+
+### Auditer vos protections
+
+Vous saurez ce qui manque avant de changer quoi que ce soit. Collez ce bloc dans Claude Code, depuis l'un de vos projets :
 
 ```text
 Audite ma configuration Claude Code sans rien modifier, et réponds-moi en français.
@@ -132,7 +163,7 @@ Audite ma configuration Claude Code sans rien modifier, et réponds-moi en fran�
 4. Après mon accord, suis SKILL.md depuis mon projet actuel.
 ```
 
-L'audit cherche les protections qui n'en sont pas : une interdiction mal écrite, un hook cassé, une clé écrite en clair. Il essaie de lire des fichiers qui n'existent pas, donc jamais vos secrets, et masque les valeurs sensibles qu'il reconnaît. Il complète les outils d'Anthropic sans les remplacer : `/doctor` contrôle l'installation et `/doctor prompt-audit` vos consignes.
+L'audit cherche les protections qui n'en sont pas : une interdiction mal écrite, un hook cassé, une clé écrite en clair. Il essaie de lire des fichiers qui n'existent pas, donc jamais vos secrets, et masque les valeurs sensibles qu'il reconnaît. Il complète les outils d'Anthropic sans les remplacer : `/doctor` contrôle l'installation.
 
 ## En savoir plus
 
