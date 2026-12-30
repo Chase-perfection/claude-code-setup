@@ -12,6 +12,7 @@ Cette page complète le [README](../README.md), qui explique comment installer e
 | Contrôle `git-guard` | `hooks/ia-setup/` | Un script qui repère les commandes git écrites autrement, comme `git -C app push -uf`. Il demande aussi votre accord quand du travail serait effacé : `git restore`, `git checkout fichier`, `git stash drop`, `git branch -D`, etc. |
 | Suppression de fichiers | `permissions.ask` et `git-guard` | Demande votre accord avant `rm`, `unlink`, `shred`, `find -delete`, `Remove-Item`, `del`, `rd` et leurs variantes. Sans cela, le mode qui accepte les modifications (`acceptEdits`) supprime sans demander dans le dossier de travail |
 | Compétence `bienvenue` | `skills/bienvenue/` | Un assistant d'accueil : il demande ce qui vous amène et aide à faire le premier pas. Il ne se lance que si vous tapez `/bienvenue` |
+| Compétence `tri-consignes` | `skills/tri-consignes/` | Repère les vieilles consignes devenues inutiles ou gênantes avec le modèle actuel. Ne change rien sans votre accord. Tapez `/tri-consignes` pour la lancer, surtout après un changement de modèle |
 | Compétence `publish-check` | `skills/publish-check/` | Contrôle un dépôt, historique compris, avant de le rendre public |
 | Compétence `audit-config` | `skills/audit-config/` | Vérifie si les protections de votre configuration marchent vraiment, sans rien modifier. Tapez `/audit-config` pour la lancer |
 

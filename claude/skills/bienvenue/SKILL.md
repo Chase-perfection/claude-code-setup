@@ -117,11 +117,12 @@ Propose ensuite une démonstration, au choix :
 
 ### Mieux utiliser Claude
 
-1. Demande ce qui la gêne le plus : résultats à côté de la demande, conversations longues ou coûteuses, demandes d'accord trop nombreuses, ou réglages douteux.
+1. Demande ce qui la gêne le plus : résultats à côté de la demande, conversations longues ou coûteuses, demandes d'accord trop nombreuses, vieilles consignes, ou réglages douteux.
 2. Donne **un seul** conseil, et applique-le tout de suite à un vrai exemple à elle :
    - **À côté de la demande :** réécris avec elle une demande récente en précisant le but, les limites et comment vérifier que c'est réussi. Pour un gros travail, `/plan` fait valider le plan avant de commencer.
    - **Long ou coûteux :** `/clear` quand on change de sujet, `/compact` après une étape, `/usage` pour voir ce qui est consommé.
    - **Trop de demandes :** demande laquelle revient le plus et explique à quoi elle sert. Si elle veut la retirer, montre la ligne exacte et dis ce qu'elle ne protégera plus avant de la modifier.
+   - **Vieilles consignes, ou nouveau modèle :** `/tri-consignes` repère celles qui ne servent plus, sans rien changer sans accord.
    - **Réglages douteux :** `/audit-config` pour les protections, `/doctor` pour l'installation.
 3. Pour aller plus loin, cite `/insights`, qui analyse ses sessions récentes, ou `/powerup`, de courtes leçons. Toutes les commandes n'existent pas partout : si l'une manque, passe à autre chose.
 
